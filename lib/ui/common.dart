@@ -1,0 +1,255 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../core/library.dart';
+import '../core/models.dart';
+import '../core/sync.dart';
+import '../core/tmdb.dart';
+
+ThemeData buildTheme(Brightness b) {
+  final dark = b == Brightness.dark;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: const Color(0xFFF2A93B),
+    brightness: b,
+  ).copyWith(
+    primary: dark ? const Color(0xFFF5B54A) : const Color(0xFF8F5600),
+    onPrimary: dark ? const Color(0xFF2B1A00) : Colors.white,
+    surface: dark ? const Color(0xFF131217) : const Color(0xFFFBF8F3),
+    surfaceContainerLow: dark ? const Color(0xFF1B1A21) : Colors.white,
+    surfaceContainer: dark ? const Color(0xFF1F1E26) : const Color(0xFFF4EFE7),
+    surfaceContainerHigh: dark ? const Color(0xFF292731) : const Color(0xFFECE5DA),
+    surfaceContainerHighest: dark ? const Color(0xFF33313C) : const Color(0xFFE4DCCF),
+  );
+  return ThemeData(
+    colorScheme: scheme,
+    scaffoldBackgroundColor: scheme.surface,
+    cardTheme: CardThemeData(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    appBarTheme: AppBarTheme(backgroundColor: scheme.surface, centerTitle: false),
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+  );
+}
+
+final dateFormat = DateFormat("d 'de' MMM 'de' y", 'pt_BR');
+final dateTimeFormat = DateFormat("d MMM y, HH:mm", 'pt_BR');
+
+/// Executa uma ação e mostra a falha em vez de engolir.
+Future<T?> guard<T>(BuildContext context, Future<T> Function() action) async {
+  final messenger = ScaffoldMessenger.of(context);
+  String text;
+  try {
+    return await action();
+  } on ApiException catch (e) {
+    text = e.message;
+  } on SyncException catch (e) {
+    text = e.message;
+  } on FormatException catch (e) {
+    text = e.message;
+  }
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+  return null;
+}
+
+/// Capa: usa o arquivo do aparelho e só vai à rede quando não está salvo.
+class Cover extends StatelessWidget {
+  const Cover(this.meta, {super.key, this.width, this.radius = 10});
+  final Meta meta;
+  final double? width;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final file = context.read<Library>().covers.file(meta.id);
+    final blank = _Blank(meta);
+    Widget online() => meta.poster == null
+        ? blank
+        : Image.network(Tmdb.image(meta.poster!, size: 'w342'),
+            fit: BoxFit.cover, errorBuilder: (_, _, _) => blank);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: width,
+        child: AspectRatio(
+          aspectRatio: 2 / 3,
+          child: file.existsSync()
+              ? Image.file(file, fit: BoxFit.cover, errorBuilder: (_, _, _) => online())
+              : online(),
+        ),
+      ),
+    );
+  }
+}
+
+class _Blank extends StatelessWidget {
+  const _Blank(this.meta);
+  final Meta meta;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Container(
+      color: c.surfaceContainerHigh,
+      padding: const EdgeInsets.all(6),
+      alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: 110,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(meta.category.icon, color: c.onSurfaceVariant, size: 30),
+            const SizedBox(height: 6),
+            Text(meta.title,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: c.onSurfaceVariant)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class SealIcon extends StatelessWidget {
+  const SealIcon(this.seal, {super.key, this.size = 18});
+  final Seal seal;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: seal.label,
+        child: SizedBox(
+          width: seal == Seal.vida ? size * 1.5 : size,
+          height: size,
+          child: Stack(children: [
+            if (seal == Seal.vida)
+              Positioned(
+                  left: size * .5, child: Icon(Icons.favorite, size: size, color: const Color(0xFFFF7A9E))),
+            Icon(Icons.favorite, size: size, color: seal.color),
+          ]),
+        ),
+      );
+}
+
+class MarkerIcon extends StatelessWidget {
+  const MarkerIcon(this.marker, {super.key, this.size = 16});
+  final Marker marker;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Tooltip(
+      message: marker.label,
+      child: Icon(marker.icon, size: size, color: Theme.of(context).colorScheme.onSurfaceVariant));
+}
+
+class ScoreText extends StatelessWidget {
+  const ScoreText(this.score, {super.key, this.style});
+  final double score;
+  final TextStyle? style;
+  @override
+  Widget build(BuildContext context) => Text('${score.round()}',
+      semanticsLabel: 'Nota ${score.round()} de 100',
+      style: const TextStyle(
+              fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])
+          .merge(style));
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState(this.icon, this.title, this.text, {super.key, this.action});
+  final IconData icon;
+  final String title;
+  final String text;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 44, color: t.colorScheme.primary),
+            const SizedBox(height: 14),
+            Text(title, style: t.textTheme.titleMedium, textAlign: TextAlign.center),
+            const SizedBox(height: 6),
+            Text(text,
+                textAlign: TextAlign.center,
+                style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+            if (action != null) Padding(padding: const EdgeInsets.only(top: 18), child: action),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.trailing});
+  final String text;
+  final Widget? trailing;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 24, bottom: 10),
+        child: Row(children: [
+          Expanded(
+              child: Text(text,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700))),
+          ?trailing,
+        ]),
+      );
+}
+
+/// Quando foi: agora, uma data escolhida ou "não lembro".
+/// Devolve nulo se cancelar; `(null,)` significa sem data.
+Future<(DateTime?,)?> askWhen(BuildContext context) => showDialog<(DateTime?,)>(
+      context: context,
+      builder: (context) => SimpleDialog(title: const Text('Quando você assistiu?'), children: [
+        ListTile(
+            leading: const Icon(Icons.schedule),
+            title: const Text('Agora'),
+            onTap: () => Navigator.pop(context, (DateTime.now(),))),
+        ListTile(
+            leading: const Icon(Icons.event),
+            title: const Text('Escolher data e hora'),
+            onTap: () async {
+              final d = await pickDateTime(context, DateTime.now());
+              if (d != null && context.mounted) Navigator.pop(context, (d,));
+            }),
+        ListTile(
+            leading: const Icon(Icons.help_outline),
+            title: const Text('Não lembro'),
+            subtitle: const Text('Conta como visto, mas fica fora dos relatórios'),
+            onTap: () => Navigator.pop(context, (null,))),
+      ]),
+    );
+
+Future<DateTime?> pickDateTime(BuildContext context, DateTime initial) async {
+  final now = DateTime.now();
+  final d = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(1950),
+      lastDate: now);
+  if (d == null || !context.mounted) return null;
+  final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(initial));
+  if (t == null) return null;
+  return DateTime(d.year, d.month, d.day, t.hour, t.minute);
+}
+
+Future<bool> confirm(BuildContext context, String title, String text, String action) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(title: Text(title), content: Text(text), actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
+      ]),
+    ) ??
+    false;
