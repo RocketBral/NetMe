@@ -145,6 +145,31 @@ void main() {
     expect(() => Backup.import(b, utf8.encode('lixo')), throwsFormatException);
   });
 
+  test('capa que falhou sem rede é baixada quando a internet volta', () async {
+    var up = false;
+    final store = await Store.open('${dir.path}/rede.db');
+    final lib = Library(store, Covers(Directory('${dir.path}/rede'), client: MockClient((_) async {
+      if (!up) throw const SocketException('sem rede');
+      return http.Response.bytes([5], 200);
+    })));
+    final m = Meta(
+        tmdbId: 3, isTv: false, title: 'C', originalTitle: 'C', poster: '/c.jpg', fetchedAt: 1);
+    await lib.edit(m, (e) => e.copyWith(wish: true));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(lib.covers.has(m.id), isFalse);
+    up = true;
+    var told = 0;
+    lib.addListener(() => told++);
+    await lib.refresh(); // mesmo sem chave do TMDB
+    expect(lib.covers.has(m.id), isTrue);
+    expect(told, greaterThan(0));
+  });
+
+  test('nome da capa nunca sai da pasta', () {
+    final c = Covers(Directory('${dir.path}/capas'));
+    expect(c.file('../../fora').parent.path, c.dir.path);
+  });
+
   group('sincronização', () {
     late String key, wrong;
     setUpAll(() async {
@@ -182,6 +207,36 @@ void main() {
       expect(b.find(movie.id)!.watches, isEmpty);
       await sa.syncWith('127.0.0.1', sb.port!);
       expect(sa.message, 'Tudo em dia.');
+    });
+
+    test('capas vão nos dois sentidos, sem internet', () async {
+      final a = await open(), b = await open();
+      final old = DateTime(2026, 11, 3, 10);
+      // Mais de um lote de A para B e uma de B para A.
+      Meta film(int id) => Meta(
+          tmdbId: id, isTv: false, title: 'F$id', originalTitle: 'F$id', poster: '/x', fetchedAt: 1);
+      for (var i = 100; i < 145; i++) {
+        await a.edit(film(i), (e) => e.copyWith(wish: true));
+        await a.covers.save('movie:$i', [i, 1, 2], old);
+      }
+      await b.edit(film(7), (e) => e.copyWith(wish: true));
+      await b.covers.save('movie:7', [7], old);
+      final s = <SyncService>[];
+      for (final l in [a, b]) {
+        await l.store.setLocal('syncKey', key);
+        s.add(SyncService(l.store, covers: l.covers, discoveryPort: 0));
+        await s.last.start();
+        addTearDown(s.last.stop);
+      }
+      await s[1].syncWith('127.0.0.1', s[0].port!);
+      for (var i = 100; i < 145; i++) {
+        expect(b.covers.file('movie:$i').readAsBytesSync(), [i, 1, 2]);
+      }
+      expect(a.covers.file('movie:7').readAsBytesSync(), [7]);
+      expect(b.covers.file('movie:100').lastModifiedSync(), old); // mantém a idade real
+      expect(s[1].message, contains('Capas trocadas: 46'));
+      await s[0].syncWith('127.0.0.1', s[1].port!);
+      expect(s[0].message, 'Tudo em dia.');
     });
 
     test('aparelhos se acham sozinhos na rede e sincronizam', () async {

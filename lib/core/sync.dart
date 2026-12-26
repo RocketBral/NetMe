@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 
+import 'covers.dart';
 import 'store.dart';
 
 class SyncException implements Exception {
@@ -63,15 +64,17 @@ class Peer {
 
 /// Encontra e sincroniza aparelhos da mesma conta na rede local.
 class SyncService extends ChangeNotifier {
-  SyncService(this.store, {this.deviceName = '', this.discoveryPort = 47811});
+  SyncService(this.store, {this.covers, this.deviceName = '', this.discoveryPort = 47811});
 
   final Store store;
+  final Covers? covers;
   final String deviceName;
   final int discoveryPort;
 
   /// Só trafegam dentro do envelope cifrado e nunca vão para o arquivo exportado.
   static const sharedSettings = ['tmdbKey', 'catalogKey'];
   static const maxBody = 64 * 1024 * 1024;
+  static const _coverBatch = 20;
 
   final Map<String, Peer> peers = {};
   final Map<String, DateTime> _attempts = {};
@@ -230,6 +233,56 @@ class SyncService extends ChangeNotifier {
     return store.merge([for (final r in (j['recs'] as List? ?? [])) Rec.fromJson(r as Map)]);
   }
 
+  // As capas vão em lotes, depois dos registros. Um aparelho com versão
+  // antiga não informa as que tem, e então esta parte é pulada.
+  List<String> _coverIds() => [
+        for (final r in store.all('entry'))
+          if (covers?.has(r.id) ?? false) r.id,
+      ];
+
+  Future<Map<String, Object>> _packCovers(Iterable<String> ids) async => {
+        for (final id in ids.take(_coverBatch))
+          if (store.get('entry', id) != null && (covers?.has(id) ?? false))
+            id: {
+              'at': (await covers!.file(id).lastModified()).millisecondsSinceEpoch,
+              'img': base64Encode(await covers!.file(id).readAsBytes()),
+            },
+      };
+
+  Future<int> _saveCovers(Object? packed) async {
+    var saved = 0;
+    for (final e in (packed as Map? ?? {}).entries) {
+      final id = e.key as String;
+      if (covers == null || store.get('entry', id) == null || covers!.has(id)) continue;
+      final v = e.value as Map;
+      await covers!.save(id, base64Decode(v['img'] as String),
+          DateTime.fromMillisecondsSinceEpoch(v['at'] as int));
+      saved++;
+    }
+    return saved;
+  }
+
+  Future<int> _swapCovers(Envelope env, String host, int port, Set<String> theirs) async {
+    final mine = _coverIds().toSet();
+    final get = [
+      for (final id in theirs.difference(mine))
+        if (store.get('entry', id) != null) id,
+    ];
+    final give = mine.difference(theirs).toList();
+    var moved = 0;
+    for (var i = 0; i < get.length; i += _coverBatch) {
+      final r = await _post(
+          env, host, port, {'getCovers': get.skip(i).take(_coverBatch).toList()});
+      moved += await _saveCovers(r['covers']);
+    }
+    for (var i = 0; i < give.length; i += _coverBatch) {
+      final pack = await _packCovers(give.skip(i));
+      await _post(env, host, port, {'covers': pack});
+      moved += pack.length;
+    }
+    return moved;
+  }
+
   /// Uma sincronização por vez.
   Future<void> syncWith(String host, int port) {
     final run = _queue.then((_) => _syncWith(host, port));
@@ -251,10 +304,14 @@ class SyncService extends ChangeNotifier {
           'recs': [for (final r in store.everything) if (want.contains(r.key)) r.toJson()],
         });
       }
+      final theirs = r1['covers'];
+      final moved = theirs is List && covers != null
+          ? await _swapCovers(env, host, port, theirs.cast<String>().toSet())
+          : 0;
       lastSync = DateTime.now();
-      message = received == 0 && want.isEmpty
+      message = received == 0 && want.isEmpty && moved == 0
           ? 'Tudo em dia.'
-          : 'Recebidos $received e enviados ${want.length} registros.';
+          : 'Recebidos $received e enviados ${want.length} registros. Capas trocadas: $moved.';
     } on SyncException catch (e) {
       message = e.message;
       rethrow;
@@ -319,7 +376,10 @@ class SyncService extends ChangeNotifier {
             if ((mine[e.key] ?? -1) < (e.value as int)) e.key,
         ];
         out['settings'] = _settings();
+        out['covers'] = _coverIds();
       }
+      if (j['getCovers'] case final List ids) out['covers'] = await _packCovers(ids.cast());
+      if (j['covers'] != null) await _saveCovers(j['covers']);
       lastSync = DateTime.now();
       res.add(await env.seal(out, 'response:${j['nonce']}'));
       notifyListeners();

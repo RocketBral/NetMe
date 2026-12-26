@@ -90,6 +90,7 @@ class Work {
 class Library extends ChangeNotifier {
   Library(this.store, this.covers) {
     store.addListener(_changed);
+    covers.addListener(notifyListeners);
   }
 
   final Store store;
@@ -99,6 +100,7 @@ class Library extends ChangeNotifier {
   @override
   void dispose() {
     store.removeListener(_changed);
+    covers.removeListener(notifyListeners);
     super.dispose();
   }
 
@@ -225,6 +227,7 @@ class Library extends ChangeNotifier {
   /// Atualiza os dados públicos antigos e registra entradas e saídas.
   /// Também cumpre a regra do TMDB de não guardar nada por mais de 6 meses.
   Future<void> refresh({bool force = false, int limit = 60}) async {
+    await ensureCovers();
     if (tmdbKey.isEmpty) return;
     final now = DateTime.now();
     bool stale(Work t) {
@@ -246,6 +249,8 @@ class Library extends ChangeNotifier {
       }
     }
   }
+
+  Future<void> ensureCovers() => covers.ensureAll(titles.map((t) => t.meta));
 
   Future<void> _recordChanges(Meta old, Meta fresh, DateTime now) async {
     final day = now.toIso8601String().substring(0, 10);

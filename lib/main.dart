@@ -55,6 +55,7 @@ Future<void> main(List<String> args) async {
   await initializeDateFormatting('pt_BR');
   final lib = await openLibrary();
   final sync = SyncService(lib.store,
+      covers: lib.covers,
       deviceName: Platform.isWindows ? Platform.localHostname : 'Celular Android');
   final tracker = Tracker(lib);
 
@@ -181,6 +182,7 @@ class _ServicesState extends State<Services>
     await _lib.store.reload(); // a tarefa de fundo pode ter gravado algo
     if (_tracker.enabled) await _tracker.drain();
     await _sync.announce();
+    await _lib.ensureCovers();
   }
 
   @override
