@@ -23,6 +23,13 @@ target_compile_options(media_snapshot PRIVATE /EHsc)
 target_compile_definitions(media_snapshot PRIVATE "NOMINMAX")
 target_link_libraries(media_snapshot PRIVATE "windowsapp.lib")
 
+# Thumbnails and folders for the video player; needs C++/WinRT helpers too.
+add_library(player_bridge STATIC "player_bridge.cpp")
+target_compile_features(player_bridge PRIVATE cxx_std_20)
+target_compile_options(player_bridge PRIVATE /EHsc)
+target_compile_definitions(player_bridge PRIVATE "NOMINMAX")
+target_link_libraries(player_bridge PRIVATE "windowsapp.lib" "shell32.lib" "ole32.lib" "gdi32.lib" "windowscodecs.lib")
+
 # Apply the standard set of build settings. This can be removed for applications
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
@@ -40,7 +47,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
-target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" media_snapshot)
+target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" media_snapshot player_bridge)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

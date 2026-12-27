@@ -2,24 +2,36 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../core/covers.dart';
 import '../core/library.dart';
+import '../core/locks.dart';
 import '../core/models.dart';
 import '../core/sync.dart';
 import '../core/tmdb.dart';
 
+/// Para texto: o vermelho puro é escuro demais sobre preto.
+Color linkColor(Brightness b) =>
+    b == Brightness.dark ? const Color(0xFFFF6B6F) : const Color(0xFFC40812);
+
 ThemeData buildTheme(Brightness b) {
   final dark = b == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFFF2A93B),
-    brightness: b,
-  ).copyWith(
-    primary: dark ? const Color(0xFFF5B54A) : const Color(0xFF8F5600),
-    onPrimary: dark ? const Color(0xFF2B1A00) : Colors.white,
-    surface: dark ? const Color(0xFF131217) : const Color(0xFFFBF8F3),
-    surfaceContainerLow: dark ? const Color(0xFF1B1A21) : Colors.white,
-    surfaceContainer: dark ? const Color(0xFF1F1E26) : const Color(0xFFF4EFE7),
-    surfaceContainerHigh: dark ? const Color(0xFF292731) : const Color(0xFFECE5DA),
-    surfaceContainerHighest: dark ? const Color(0xFF33313C) : const Color(0xFFE4DCCF),
+  const red = Color(0xFFE50914);
+  final primary = dark ? red : const Color(0xFFC40812);
+  final link = linkColor(b);
+  final scheme = ColorScheme.fromSeed(seedColor: red, brightness: b).copyWith(
+    primary: primary,
+    onPrimary: Colors.white,
+    secondaryContainer: dark ? const Color(0xFF5A1014) : const Color(0xFFFFD9D8),
+    onSecondaryContainer: dark ? const Color(0xFFFFE3E2) : const Color(0xFF5C0208),
+    surface: dark ? const Color(0xFF141414) : const Color(0xFFFAFAFA),
+    onSurface: dark ? const Color(0xFFF2F2F2) : const Color(0xFF181818),
+    onSurfaceVariant: dark ? const Color(0xFFB8B8B8) : const Color(0xFF595959),
+    outline: dark ? const Color(0xFF7D7D7D) : const Color(0xFF808080),
+    outlineVariant: dark ? const Color(0xFF3A3A3A) : const Color(0xFFD5D5D5),
+    surfaceContainerLow: dark ? const Color(0xFF1E1E1E) : Colors.white,
+    surfaceContainer: dark ? const Color(0xFF1A1A1A) : const Color(0xFFF2F2F2),
+    surfaceContainerHigh: dark ? const Color(0xFF2A2A2A) : const Color(0xFFE9E9E9),
+    surfaceContainerHighest: dark ? const Color(0xFF363636) : const Color(0xFFDFDFDF),
   );
   return ThemeData(
     colorScheme: scheme,
@@ -30,10 +42,21 @@ ThemeData buildTheme(Brightness b) {
       color: scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: link)),
+    outlinedButtonTheme:
+        OutlinedButtonThemeData(style: OutlinedButton.styleFrom(foregroundColor: scheme.onSurface)),
+    tabBarTheme: TabBarThemeData(labelColor: scheme.onSurface),
+    inputDecorationTheme:
+        InputDecorationTheme(floatingLabelStyle: TextStyle(color: scheme.onSurfaceVariant)),
+    chipTheme: ChipThemeData(iconTheme: IconThemeData(color: scheme.onSurfaceVariant)),
     appBarTheme: AppBarTheme(backgroundColor: scheme.surface, centerTitle: false),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
 }
+
+/// Borda neutra do campo em uso: em vermelho, pareceria um erro.
+InputBorder focusedBorder(BuildContext context) => OutlineInputBorder(
+    borderSide: BorderSide(width: 2, color: Theme.of(context).colorScheme.onSurface));
 
 final dateFormat = DateFormat("d 'de' MMM 'de' y", 'pt_BR');
 final dateTimeFormat = DateFormat("d MMM y, HH:mm", 'pt_BR');
@@ -47,6 +70,8 @@ Future<T?> guard<T>(BuildContext context, Future<T> Function() action) async {
   } on ApiException catch (e) {
     text = e.message;
   } on SyncException catch (e) {
+    text = e.message;
+  } on LockException catch (e) {
     text = e.message;
   } on FormatException catch (e) {
     text = e.message;
@@ -87,6 +112,38 @@ class Cover extends StatelessWidget {
   }
 }
 
+/// Símbolo de um serviço, do aparelho quando já foi salvo.
+class ServiceLogo extends StatelessWidget {
+  const ServiceLogo(this.name, this.path, {super.key, this.size = 40});
+  final String name;
+  final String? path;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final letter = Container(
+        color: c.surfaceContainerHighest,
+        alignment: Alignment.center,
+        child: Text(name.characters.first.toUpperCase(),
+            style: TextStyle(fontSize: size * .45, fontWeight: FontWeight.w800)));
+    Widget face = letter;
+    if (path case final String path) {
+      final file = context.read<Library>().covers.file(Covers.logoId(path));
+      Widget online() => Image.network(Tmdb.image(path, size: 'w154'),
+          fit: BoxFit.cover, errorBuilder: (_, _, _) => letter);
+      face = file.existsSync()
+          ? Image.file(file, fit: BoxFit.cover, errorBuilder: (_, _, _) => online())
+          : online();
+    }
+    return Tooltip(
+      message: name,
+      child: ClipRRect(
+          borderRadius: BorderRadius.circular(size * .22),
+          child: SizedBox.square(dimension: size, child: face)),
+    );
+  }
+}
+
 class _Blank extends StatelessWidget {
   const _Blank(this.meta);
   final Meta meta;
@@ -114,6 +171,35 @@ class _Blank extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Nome do título, com um cadeado quando ele está oculto.
+class TitleText extends StatelessWidget {
+  const TitleText(this.title, {super.key, this.style});
+  final Work title;
+  final TextStyle? style;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        if (title.entry.hidden) ...[
+          const Icon(Icons.lock, size: 15, semanticLabel: 'Título oculto'),
+          const SizedBox(width: 5),
+        ],
+        Flexible(
+            child: Text(title.meta.title,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+      ]);
+}
+
+/// Registra algo de um título. No acesso normal, um oculto guarda o registro
+/// sem mudar a tela, então só a mensagem confirma.
+Future<void> record(BuildContext context, Meta meta, Future<void> Function(Library) action) async {
+  final lib = context.read<Library>();
+  final messenger = ScaffoldMessenger.of(context);
+  await action(lib);
+  if (!lib.concealedId(meta.id)) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(const SnackBar(content: Text('Salvo.')));
 }
 
 class SealIcon extends StatelessWidget {

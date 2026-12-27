@@ -6,20 +6,39 @@ Projeto pessoal e sem fins comerciais.
 
 - Nota de 0 a 100 e selo por temporada, com a média e o pior selo na página inicial
 - Busca em português ou no idioma original, com capas, episódios e duração
-- Lista de desejos, datas, repetições e arquivo pessoal
+- Início em blocos, como nos streamings, com filtro por categoria
+- Lista de desejos, datas, repetições e acervo pessoal
+- Perfis com PIN, senha ou biometria
+- Títulos ocultos, que só aparecem para quem segura o perfil e arrasta até o cadeado
 - Relatórios semanais, mensais e anuais, com retrospectiva em 5 estilos
 - Sincronização cifrada na rede local, sem servidor
 - Detecção opcional do que está tocando no aparelho
+- Reprodutor de vídeo para seus arquivos, ligado aos registros
 
 ## Instalar
 
-Compile com os comandos da seção "Desenvolver". Os arquivos saem em `build/windows/x64/runner/Release` e `build/app/outputs/flutter-apk`.
+No Android, baixe o APK em [Releases](https://github.com/RocketBral/NetMe/releases). Ele serve para aparelhos de 64 bits (arm64).
+
+No Windows, compile com os comandos da seção "Desenvolver". Os arquivos saem em `build/windows/x64/runner/Release` e `build/app/outputs/flutter-apk`.
 
 ## Primeiro uso
 
-1. Em **Ajustes**, cole sua chave do TMDB. Ela é gratuita: <https://www.themoviedb.org/settings/api>.
+1. Em **Ajustes > Chaves de API**, cole sua chave do TMDB. Ela é gratuita: <https://www.themoviedb.org/settings/api>.
 2. Opcional: a chave do Streaming Availability mostra o que entra e sai dos catálogos.
 3. Para sincronizar, crie o mesmo usuário e senha nos dois aparelhos, na mesma rede.
+
+## Reprodutor de vídeo
+
+A aba **Vídeos** procura os vídeos do aparelho. No Windows, começa pelas pastas Vídeos e Downloads, e você adiciona outras em **Onde procurar**. No Android, na primeira vez, o sistema pede a permissão "Acesso a todos os arquivos", necessária para ler as legendas ao lado dos vídeos. Em **Ajustes > Reprodutor de vídeo** você escolhe as pastas.
+
+- Abre os formatos comuns (MKV, MP4, AVI, MOV, TS, WMV, FLV, RMVB) e legendas SRT, ASS, SMI, VTT, SUB e PGS
+- Legendas da mesma pasta com o mesmo título entram sozinhas, também em codificações antigas
+- Escolha de áudio e legenda, com cor, tamanho, fundo, atraso e velocidade da legenda
+- Decodificador automático, HW+, HW ou SW
+- No Windows: clique pausa, clique duplo ou F abre em tela cheia, a roda do mouse muda o volume. Os outros atalhos estão nos 3 pontinhos.
+- Gestos no Android: deslize para os lados para avançar ou voltar vendo os quadros, no lado esquerdo para o brilho e no direito para o volume; toque duas vezes para pular alguns segundos
+- Barra de reprodução com efeitos, como sabre de luz, nos 3 pontinhos
+- O nome do arquivo liga o vídeo ao título. Se ele não está na biblioteca e há chave do TMDB, o app procura lá, enviando só o nome lido de arquivos com jeito de filme ou episódio. O botão do disco mostra a obra e deixa trocar. Ao passar de 90%, com pelo menos metade assistida, o app marca como visto
 
 ## Como funciona
 
@@ -27,6 +46,11 @@ Compile com os comandos da seção "Desenvolver". Os arquivos saem em `build/win
 |---|---|
 | `lib/core` | Banco local, TMDB, estatísticas, sincronização, backup, detecção e avisos |
 | `lib/ui` | Telas e os 5 estilos de retrospectiva |
+| `lib/ui/player` | Reprodutor de vídeo |
+| `packages/media_kit_libs_android_video` | Motor de vídeo completo do Android, em LGPL |
+| `packages/media_kit_libs_windows_video` | Motor de vídeo completo do Windows, em GPL. A primeira compilação baixa 32 MB |
+| `windows/runner/player_bridge.cpp` | Pastas, miniaturas e tela acesa no Windows |
+| `android/.../PlayerBridge.kt` | Arquivos, legendas antigas, brilho e volume no Android |
 | `windows/runner/media_snapshot.cpp` | Lê o que está tocando no Windows |
 | `android/.../MediaWatcherService.kt` | Lê o que está tocando no Android |
 
@@ -40,10 +64,10 @@ Compile com os comandos da seção "Desenvolver". Os arquivos saem em `build/win
 flutter test
 dart run tool/fake_tmdb.dart     # servidor fictício, para usar sem chave
 flutter build windows --release
-flutter build apk --release --target-platform android-arm64,android-x64
+flutter build apk --release --target-platform android-arm64
 ```
 
-O percurso completo de teste está em `integration_test/app_test.dart`, com as instruções no topo.
+O percurso completo de teste está em `integration_test/app_test.dart` e o do reprodutor em `integration_test/player_test.dart` (Android) e `player_windows_test.dart`, com as instruções no topo.
 O APK é assinado com a chave de depuração deste PC. Para atualizar o app sem desinstalar, compile sempre no mesmo PC ou configure uma chave própria.
 
 ## Créditos
@@ -51,3 +75,5 @@ O APK é assinado com a chave de depuração deste PC. Para atualizar o app sem 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 Disponibilidade nos streamings: JustWatch, via TMDB. Entradas e saídas do catálogo: Streaming Availability API, da Movie of the Night.
+
+Reprodutor: [media_kit](https://github.com/media-kit/media-kit) (MIT), [mpv](https://mpv.io) e [FFmpeg](https://ffmpeg.org). No APK, os dois últimos vêm em LGPL 3, [compilados pelo projeto media-kit](https://github.com/media-kit/libmpv-android-video-build/releases/tag/v1.1.6). Os textos das licenças estão em `packages/media_kit_libs_android_video/LICENSE` e dentro do APK. No Windows, o motor é em GPL e não faz parte deste repositório: a compilação o baixa.

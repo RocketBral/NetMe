@@ -1,11 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/library.dart';
 import '../core/models.dart';
+import '../core/session.dart';
+import '../core/shelves.dart';
+import '../core/tracker.dart';
+import '../core/videos.dart';
 import 'common.dart';
 import 'detail.dart';
 import 'inbox.dart';
+import 'player/player_page.dart';
+import 'profiles.dart';
 import 'search.dart';
 
 enum Sort {
@@ -17,6 +26,127 @@ enum Sort {
   final String label;
 }
 
+class _TopBar extends StatelessWidget {
+  const _TopBar();
+  @override
+  Widget build(BuildContext context) => const Padding(
+        padding: EdgeInsets.only(right: 8),
+        child: Row(children: [
+          Expanded(child: SearchLauncher()),
+          Padding(padding: EdgeInsets.only(top: 10), child: ProfileButton()),
+        ]),
+      );
+}
+
+/// Tudo, Filmes, Séries... Só as categorias que existem em [works].
+class CategoryBar extends StatelessWidget {
+  const CategoryBar(this.works, this.selected, this.onSelected, {super.key});
+  final Iterable<Work> works;
+  final Category? selected;
+  final ValueChanged<Category?> onSelected;
+
+  /// Nulo se a categoria escolhida deixou de existir na lista.
+  static Category? valid(Iterable<Work> works, Category? c) =>
+      works.any((w) => w.category == c) ? c : null;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Row(spacing: 8, children: [
+          ChoiceChip(
+              showCheckmark: false,
+              label: const Text('Tudo'),
+              selected: selected == null,
+              onSelected: (_) => onSelected(null)),
+          for (final c in Category.values)
+            if (works.any((w) => w.category == c))
+              ChoiceChip(
+                  showCheckmark: false,
+                  label: Text(c.plural),
+                  selected: selected == c,
+                  onSelected: (v) => onSelected(v ? c : null)),
+        ]),
+      );
+}
+
+/// O que a detecção está vendo agora, para você saber que funciona.
+class LiveCard extends StatefulWidget {
+  const LiveCard({super.key});
+  @override
+  State<LiveCard> createState() => _LiveCardState();
+}
+
+class _LiveCardState extends State<LiveCard> with WidgetsBindingObserver {
+  late final _tracker = context.read<Tracker>();
+  late final Timer _timer;
+  List<Live> _live = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _look());
+    _look();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _look();
+  }
+
+  Future<void> _look() async {
+    if (!_tracker.enabled && _live.isEmpty) return;
+    try {
+      await _tracker.drain(again: false);
+      final now = await _tracker.live();
+      if (mounted) setState(() => _live = now);
+    } on MissingPluginException {
+      return; // nos testes não há serviço nativo
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    return Column(children: [
+      for (final l in _live)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              ListTile(
+                leading: Icon(l.paused ? Icons.pause_circle_outline : Icons.play_circle_outline),
+                title: Text(_name(lib, l), maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text([
+                  '${l.paused ? 'Pausado' : 'Assistindo agora'} · ${l.playing.service}',
+                  if (l.minutes > 0) formatMinutes(l.minutes),
+                ].join(' · ')),
+              ),
+              if (l.fraction != null) LinearProgressIndicator(value: l.fraction, minHeight: 3),
+            ]),
+          ),
+        ),
+    ]);
+  }
+
+  String _name(Library lib, Live l) {
+    final p = l.playing;
+    final m = suggest(lib, Detection('', p.service, p.texts, DateTime.now(), l.minutes));
+    if (m == null) return textsLabel(p.texts);
+    if (!m.title.meta.isTv || !m.complete) return m.title.meta.title;
+    return '${m.title.meta.title} · T${m.season} E${m.episode}';
+  }
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
   @override
@@ -25,37 +155,33 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   Category? _category;
-  Status? _status;
-  bool _owned = false;
-  Sort _sort = Sort.recente;
 
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
-    final pending = lib.pending.length;
-    final watching = lib.titles
-        .where((t) => t.status == Status.assistindo && t.next != null)
-        .toList()
-      ..sort((a, b) => _recency(b).compareTo(_recency(a)));
-    final shelf = lib.titles.where((t) => t.status != Status.querVer).toList();
-    final items = shelf
+    final seed = context.select<Session, int>((s) => s.seed);
+    final all = lib.titles.toList();
+    final category = CategoryBar.valid(all, _category);
+    final pending = visiblePending(lib).length;
+    final watching = all
         .where((t) =>
-            (_category == null || t.category == _category) &&
-            (_status == null || t.status == _status) &&
-            (!_owned || t.entry.owned))
+            t.status == Status.assistindo &&
+            t.next != null &&
+            (category == null || t.category == category))
         .toList()
-      ..sort((a, b) => switch (_sort) {
-            Sort.recente => _recency(b).compareTo(_recency(a)),
-            Sort.nota => (b.score ?? -1).compareTo(a.score ?? -1),
-            Sort.alfabetica => normalize(a.meta.title).compareTo(normalize(b.meta.title)),
-          });
+      ..sort((a, b) => recency(b).compareTo(recency(a)));
+    final shelves = homeShelves(all, seed, category);
 
     return CustomScrollView(slivers: [
-      const SliverToBoxAdapter(child: SearchLauncher()),
+      const SliverToBoxAdapter(child: _TopBar()),
+      if (all.isNotEmpty)
+        SliverToBoxAdapter(
+            child: CategoryBar(all, category, (c) => setState(() => _category = c))),
+      const SliverToBoxAdapter(child: LiveCard()),
       if (pending > 0)
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Card(
               child: ListTile(
                 leading: const Icon(Icons.sensors),
@@ -86,68 +212,132 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ],
-      if (shelf.isEmpty)
+      if (all.isEmpty)
         const SliverFillRemaining(
           hasScrollBody: false,
           child: EmptyState(Icons.movie_filter_outlined, 'Sua estante está vazia',
               'Busque um filme ou série acima, em português ou no idioma original, e marque o que já viu.'),
         )
       else ...[
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          sliver: SliverToBoxAdapter(
-            child: SectionTitle('Sua estante',
-                trailing: PopupMenuButton<Sort>(
-                  tooltip: 'Ordenar',
-                  initialValue: _sort,
-                  onSelected: (s) => setState(() => _sort = s),
-                  itemBuilder: (_) => [
-                    for (final s in Sort.values) PopupMenuItem(value: s, child: Text(s.label)),
-                  ],
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.swap_vert, size: 18),
-                    const SizedBox(width: 4),
-                    Text(_sort.label),
-                  ]),
-                )),
-          ),
-        ),
+        SliverList.builder(
+            itemCount: shelves.length, itemBuilder: (_, i) => ShelfRow(shelves[i])),
         SliverToBoxAdapter(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(spacing: 8, children: [
-              for (final s in [Status.assistindo, Status.visto, Status.abandonado])
-                FilterChip(
-                    label: Text(s.label),
-                    selected: _status == s,
-                    onSelected: (v) => setState(() => _status = v ? s : null)),
-              FilterChip(
-                  avatar: const Icon(Icons.album, size: 18),
-                  label: const Text('Meu arquivo'),
-                  selected: _owned,
-                  onSelected: (v) => setState(() => _owned = v)),
-              for (final c in Category.values)
-                if (shelf.any((t) => t.category == c))
-                  FilterChip(
-                      label: Text(c.plural),
-                      selected: _category == c,
-                      onSelected: (v) => setState(() => _category = v ? c : null)),
-            ]),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                  icon: const Icon(Icons.grid_view),
+                  label: const Text('Ver a estante completa'),
+                  onPressed: () => _openShelf(
+                      context,
+                      Shelf('Estante completa', [
+                        for (final t in all)
+                          if (category == null || t.category == category) t,
+                      ]))),
+            ),
           ),
         ),
-        if (items.isEmpty)
-          const SliverToBoxAdapter(
-              child: EmptyState(Icons.filter_alt_off_outlined, 'Nada com esses filtros',
-                  'Tire algum filtro para ver mais títulos.'))
-        else
-          TitleGrid(items),
       ],
     ]);
   }
+}
 
-  static DateTime _recency(Work t) =>
-      t.lastWatched ?? DateTime.fromMillisecondsSinceEpoch(t.entry.addedAt);
+void _openShelf(BuildContext context, Shelf shelf) => Navigator.push(
+    context, MaterialPageRoute<void>(builder: (_) => ShelfPage(shelf)));
+
+/// Um bloco horizontal, com o logo quando é de um serviço.
+class ShelfRow extends StatelessWidget {
+  const ShelfRow(this.shelf, {super.key});
+  final Shelf shelf;
+  static const _width = 128.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => _openShelf(context, shelf),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(children: [
+              if (shelf.logo != null) ...[
+                ServiceLogo(shelf.name, shelf.logo, size: 28),
+                const SizedBox(width: 10),
+              ],
+              Flexible(
+                  child: Text(shelf.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+              Icon(Icons.chevron_right,
+                  semanticLabel: 'Ver tudo', color: t.colorScheme.onSurfaceVariant),
+            ]),
+          ),
+        ),
+      ),
+      SizedBox(
+        height: _width * 1.5 + TitleCard.textHeight(context),
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          scrollDirection: Axis.horizontal,
+          itemCount: shelf.items.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (_, i) => SizedBox(width: _width, child: TitleCard(shelf.items[i])),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Um bloco aberto inteiro, em grade.
+class ShelfPage extends StatefulWidget {
+  const ShelfPage(this.shelf, {super.key});
+  final Shelf shelf;
+  @override
+  State<ShelfPage> createState() => _ShelfPageState();
+}
+
+class _ShelfPageState extends State<ShelfPage> {
+  Sort _sort = Sort.recente;
+  Category? _category;
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final all = [
+      for (final w in widget.shelf.items)
+        ?lib.see(w.id),
+    ];
+    final category = CategoryBar.valid(all, _category);
+    final items = all.where((t) => category == null || t.category == category).toList()
+      ..sort((a, b) => switch (_sort) {
+            Sort.recente => recency(b).compareTo(recency(a)),
+            Sort.nota => (b.score ?? -1).compareTo(a.score ?? -1),
+            Sort.alfabetica => normalize(a.meta.title).compareTo(normalize(b.meta.title)),
+          });
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.shelf.name), actions: [
+        PopupMenuButton<Sort>(
+          tooltip: 'Ordenar',
+          initialValue: _sort,
+          icon: const Icon(Icons.swap_vert),
+          onSelected: (s) => setState(() => _sort = s),
+          itemBuilder: (_) => [
+            for (final s in Sort.values) PopupMenuItem(value: s, child: Text(s.label)),
+          ],
+        ),
+      ]),
+      body: CustomScrollView(slivers: [
+        SliverToBoxAdapter(
+            child: CategoryBar(all, category, (c) => setState(() => _category = c))),
+        TitleGrid(items),
+      ]),
+    );
+  }
 }
 
 class TitleGrid extends StatelessWidget {
@@ -160,12 +350,10 @@ class TitleGrid extends StatelessWidget {
           const gap = 14.0;
           final columns = ((box.crossAxisExtent + gap) / (170 + gap)).ceil();
           final width = (box.crossAxisExtent - gap * (columns - 1)) / columns;
-          // Altura exata da capa 2:3 mais as duas linhas de texto.
-          final text = MediaQuery.textScalerOf(context).scale(22) + 32;
           return SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
-                mainAxisExtent: width * 1.5 + text,
+                mainAxisExtent: width * 1.5 + TitleCard.textHeight(context),
                 crossAxisSpacing: gap,
                 mainAxisSpacing: 16),
             itemCount: items.length,
@@ -179,12 +367,22 @@ class TitleCard extends StatelessWidget {
   const TitleCard(this.title, {super.key});
   final Work title;
 
+  /// Altura das duas linhas abaixo da capa 2:3.
+  static double textHeight(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(22) + 32;
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final muted = t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant);
     final score = title.score;
     final seal = title.worstSeal;
+    Widget badge(IconData icon, String tip) => Tooltip(
+        message: tip,
+        child: CircleAvatar(
+            radius: 13,
+            backgroundColor: Colors.black87,
+            child: Icon(icon, size: 16, color: Colors.white)));
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: () => openDetail(context, title.meta),
@@ -193,17 +391,9 @@ class TitleCard extends StatelessWidget {
           child: Stack(children: [
             Cover(title.meta),
             if (title.entry.owned)
-              const Positioned(
-                right: 6,
-                top: 6,
-                child: Tooltip(
-                  message: 'No seu arquivo pessoal',
-                  child: CircleAvatar(
-                      radius: 13,
-                      backgroundColor: Colors.black87,
-                      child: Icon(Icons.album, size: 17, color: Colors.white)),
-                ),
-              ),
+              Positioned(right: 6, top: 6, child: badge(Icons.album, 'No seu acervo pessoal')),
+            if (title.entry.hidden)
+              Positioned(left: 6, top: 6, child: badge(Icons.lock, 'Título oculto')),
           ]),
         ),
         const SizedBox(height: 6),
@@ -217,7 +407,8 @@ class TitleCard extends StatelessWidget {
           child: Row(children: [
             if (score != null) ...[ScoreText(score), const SizedBox(width: 6)],
             if (seal != null) SealIcon(seal, size: 17),
-            for (final m in title.markers)
+            // Nos blocos, a capa é estreita: até três marcadores.
+            for (final m in title.markers.take(3))
               Padding(padding: const EdgeInsets.only(left: 4), child: MarkerIcon(m)),
             if (score == null && seal == null)
               Expanded(
@@ -242,6 +433,7 @@ class _ContinueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final (season, ep) = title.next!;
+    final file = context.watch<Videos>().fileOf(title.id, season, ep.number);
     return SizedBox(
       width: 310,
       child: Card(
@@ -256,10 +448,7 @@ class _ContinueCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title.meta.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    TitleText(title, style: const TextStyle(fontWeight: FontWeight.w600)),
                     Text('T$season E${ep.number} · ${ep.name}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -271,6 +460,11 @@ class _ContinueCard extends StatelessWidget {
                         backgroundColor: t.colorScheme.surfaceContainerHighest),
                   ]),
             ),
+            if (file != null)
+              IconButton(
+                  tooltip: 'Assistir T$season E${ep.number}',
+                  icon: const Icon(Icons.play_circle_outline),
+                  onPressed: () => playVideo(context, file)),
             IconButton(
               tooltip: 'Marcar T$season E${ep.number} como visto agora',
               icon: const Icon(Icons.check_circle_outline),
@@ -285,34 +479,54 @@ class _ContinueCard extends StatelessWidget {
   }
 }
 
-class WishlistPage extends StatelessWidget {
+class WishlistPage extends StatefulWidget {
   const WishlistPage({super.key});
   @override
+  State<WishlistPage> createState() => _WishlistPageState();
+}
+
+class _WishlistPageState extends State<WishlistPage> {
+  Category? _category;
+
+  @override
   Widget build(BuildContext context) {
-    final items = context.watch<Library>().titles.where((t) => t.status == Status.querVer).toList()
-      ..sort((a, b) => b.entry.addedAt.compareTo(a.entry.addedAt));
+    final lib = context.watch<Library>();
+    final all = lib.wishTitles.toList();
+    final category = CategoryBar.valid(all, _category);
+    final draw = [
+      for (final t in all)
+        if (category == null || t.category == category) t,
+    ];
+    final shelves = wishShelves(all, category);
     return CustomScrollView(slivers: [
-      const SliverToBoxAdapter(child: SearchLauncher()),
+      const SliverToBoxAdapter(child: _TopBar()),
+      if (all.isNotEmpty)
+        SliverToBoxAdapter(
+            child: CategoryBar(all, category, (c) => setState(() => _category = c))),
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         sliver: SliverToBoxAdapter(
           child: SectionTitle('Quero ver',
-              trailing: items.length < 2
+              trailing: draw.length < 2
                   ? null
                   : TextButton.icon(
                       icon: const Icon(Icons.casino_outlined),
                       label: const Text('Sortear'),
-                      onPressed: () => openDetail(context, (items.toList()..shuffle()).first.meta))),
+                      onPressed: () => openDetail(context, (draw..shuffle()).first.meta))),
         ),
       ),
-      if (items.isEmpty)
+      if (all.isEmpty)
         const SliverFillRemaining(
           hasScrollBody: false,
           child: EmptyState(Icons.bookmark_add_outlined, 'Nada na lista ainda',
               'Na busca, toque no marcador ao lado de um título para guardá-lo aqui.'),
         )
       else
-        TitleGrid(items),
+        SliverPadding(
+          padding: const EdgeInsets.only(bottom: 28),
+          sliver: SliverList.builder(
+              itemCount: shelves.length, itemBuilder: (_, i) => ShelfRow(shelves[i])),
+        ),
     ]);
   }
 }

@@ -49,7 +49,7 @@ Future<void> main() async {
   stdout.writeln('http://localhost:8099');
   await for (final r in server) {
     final path = r.uri.pathSegments;
-    if (path.first == 'img') {
+    if (path.firstOrNull == 'img') {
       final f = File('tool/fake_posters/${path.last}');
       if (f.existsSync()) {
         r.response.headers.contentType = ContentType('image', 'png');
@@ -68,7 +68,12 @@ Future<void> main() async {
           if ('${brief(id)}'.toLowerCase().contains(q)) brief(id),
       ]};
     } else {
-      final id = int.parse(path.last);
+      final id = int.tryParse(path.lastOrNull ?? '') ?? 0;
+      if (movies[id] == null && shows[id] == null) {
+        r.response.statusCode = 404;
+        await r.response.close();
+        continue;
+      }
       final tv = path[path.length - 2] == 'tv';
       final g = tv ? (shows[id]!.$4, shows[id]!.$5) : (movies[id]!.$4, movies[id]!.$5);
       out = {
@@ -83,8 +88,20 @@ Future<void> main() async {
         for (final a in (r.uri.queryParameters['append_to_response'] ?? '').split(','))
           if (a.startsWith('season/')) a: season(id, int.parse(a.split('/').last)),
         'watch/providers': {'results': {'BR': {'link': 'https://www.themoviedb.org/',
-          'flatrate': [{'provider_name': id.isEven ? 'Netflix' : 'Disney Plus'}],
-          'rent': [{'provider_name': 'Apple TV'}]}}},
+          if (id != 103) 'flatrate': id.isEven
+              ? [
+                  {'provider_name': 'Netflix', 'logo_path': '/logo-netflix.png'},
+                  {'provider_name': 'Netflix Standard with Ads', 'logo_path': '/logo-netflix.png'},
+                ]
+              : [{'provider_name': 'Disney Plus', 'logo_path': '/logo-disney.png'}],
+          'rent': [
+            {'provider_name': 'Apple TV', 'logo_path': '/logo-apple.png'},
+            {'provider_name': 'Google Play Movies', 'logo_path': '/logo-google.png'},
+          ],
+          'buy': [
+            {'provider_name': 'Apple TV', 'logo_path': '/logo-apple.png'},
+            {'provider_name': 'Amazon Video', 'logo_path': '/logo-prime.png'},
+          ]}}},
       };
     }
     r.response.headers.contentType = ContentType.json;

@@ -4,11 +4,13 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
+import 'covers.dart';
 import 'library.dart';
 import 'store.dart';
 
 /// Arquivo .netme: um zip com os dados em JSON e as capas.
-/// Senha, conta e chaves de API ficam de fora.
+/// Senhas, PINs, conta e chaves de API ficam de fora. Os títulos ocultos vão
+/// junto e continuam marcados como ocultos.
 class Backup {
   static const version = 1;
 
@@ -21,15 +23,15 @@ class Backup {
           'app': 'netme',
           'version': version,
           'exportedAt': DateTime.now().toIso8601String(),
-          'records': [for (final r in lib.store.everything) r.toJson()],
+          'records': [for (final r in lib.store.everything) if (r.kind != 'lock') r.toJson()],
           'coverDates': {
-            for (final t in lib.titles)
-              if (lib.covers.has(t.id))
-                t.id: lib.covers.file(t.id).lastModifiedSync().millisecondsSinceEpoch,
+            for (final id in imageIds(lib.store))
+              if (lib.covers.has(id))
+                id: lib.covers.file(id).lastModifiedSync().millisecondsSinceEpoch,
           },
         })));
-    for (final t in lib.titles) {
-      final f = lib.covers.file(t.id);
+    for (final id in imageIds(lib.store)) {
+      final f = lib.covers.file(id);
       if (await f.exists()) {
         zip.addFile(ArchiveFile.bytes('covers/${p.basename(f.path)}', await f.readAsBytes()));
       }
@@ -47,17 +49,18 @@ class Backup {
       final j = jsonDecode(utf8.decode(zip.findFile('netme.json')!.content)) as Map;
       if (j['app'] != 'netme' || (j['version'] as int) > version) throw const FormatException();
       dates = j['coverDates'] as Map? ?? {};
-      recs = [for (final r in j['records'] as List) Rec.fromJson(r as Map)];
+      recs = [for (final r in j['records'] as List) Rec.fromJson(r as Map)]
+        ..removeWhere((r) => r.kind == 'lock');
     } on Object {
       throw const FormatException('Este arquivo não é um backup do NetMe válido.');
     }
     final changed = await lib.store.merge(recs);
-    for (final t in lib.titles) {
-      if (lib.covers.has(t.id)) continue;
-      final src = zip.findFile('covers/${p.basename(lib.covers.file(t.id).path)}');
+    for (final id in imageIds(lib.store)) {
+      if (lib.covers.has(id)) continue;
+      final src = zip.findFile('covers/${p.basename(lib.covers.file(id).path)}');
       if (src == null) continue;
-      final at = dates[t.id];
-      await lib.covers.save(t.id, src.content,
+      final at = dates[id];
+      await lib.covers.save(id, src.content,
           at is int ? DateTime.fromMillisecondsSinceEpoch(at) : DateTime.now());
     }
     return changed;

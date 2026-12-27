@@ -36,6 +36,9 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> media_channel_;
   std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> media_result_;
   std::thread media_thread_;
+
+  // Files and thumbnails for the video player.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> player_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

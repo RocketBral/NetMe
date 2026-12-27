@@ -2,13 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/brands.dart';
 import '../core/library.dart';
 import '../core/models.dart';
+import '../core/session.dart';
 import '../core/tmdb.dart';
+import '../core/videos.dart';
 import 'common.dart';
+import 'lock_ui.dart';
+import 'player/player_page.dart';
 import 'rating_sheet.dart';
+import 'seasons.dart';
 
-void openDetail(BuildContext context, Meta meta) => Navigator.push(
+Future<void> openDetail(BuildContext context, Meta meta) => Navigator.push(
     context, MaterialPageRoute<void>(builder: (_) => DetailPage(meta)));
 
 class DetailPage extends StatefulWidget {
@@ -20,6 +26,7 @@ class DetailPage extends StatefulWidget {
 
 class _DetailPageState extends State<DetailPage> {
   late Meta _meta = widget.initial;
+  int? _season;
   bool _loading = false;
   String? _error;
 
@@ -48,20 +55,33 @@ class _DetailPageState extends State<DetailPage> {
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
-    final saved = lib.find(_meta.id);
+    final saved = lib.see(_meta.id); // um oculto parece não salvo no acesso normal
     final meta = saved != null && saved.meta.fetchedAt >= _meta.fetchedAt ? saved.meta : _meta;
     final title = saved ?? Work(meta, const Entry(), const {}, const [], DateTime.now());
     final ready = meta.fetchedAt > 0;
+    final seasons = [...meta.regular, ...meta.seasons.where((s) => s.number == 0)];
+    // Fica na que você escolheu ou na que abriu, mesmo depois de terminar.
+    if (ready) _season ??= _firstSeason(title);
+    final season =
+        seasons.where((s) => s.number == _season).firstOrNull ?? seasons.firstOrNull;
 
     return Scaffold(
       appBar: AppBar(actions: [
         IconButton(
             tooltip: 'Atualizar dados', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
+        if (saved != null && saved.entry.hidden)
+          IconButton(
+              tooltip: 'Título oculto: tirar o cadeado',
+              icon: const Icon(Icons.lock),
+              onPressed: () => _toggleHidden(context, saved)),
         if (saved != null)
           PopupMenuButton<void>(
             itemBuilder: (_) => [
               PopupMenuItem(
                   onTap: () => _pickCategory(context, title), child: const Text('Mudar categoria')),
+              PopupMenuItem(
+                  onTap: () => _toggleHidden(context, title),
+                  child: Text(title.entry.hidden ? 'Tirar dos ocultos' : 'Ocultar com cadeado')),
               PopupMenuItem(
                   onTap: () async {
                     if (await confirm(context, 'Excluir "${meta.title}"?',
@@ -91,24 +111,65 @@ class _DetailPageState extends State<DetailPage> {
                         trailing: TextButton(onPressed: _load, child: const Text('Tentar de novo')))),
               ),
             if (ready) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
+              if (meta.overview.isNotEmpty)
+                ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 12),
+                    expandedAlignment: Alignment.centerLeft,
+                    shape: const Border(),
+                    title: const Text('Sinopse'),
+                    children: [Text(meta.overview, style: const TextStyle(height: 1.5))]),
+              const SizedBox(height: 8),
               _Actions(title, meta),
-              _Providers(meta),
-              if (meta.overview.isNotEmpty) ...[
-                const SectionTitle('Sinopse'),
-                Text(meta.overview, style: const TextStyle(height: 1.5)),
-              ],
               if (meta.isTv) ...[
                 const SectionTitle('Temporadas'),
-                for (final s in [...meta.regular, ...meta.seasons.where((s) => s.number == 0)])
-                  Padding(padding: const EdgeInsets.only(bottom: 10), child: _SeasonCard(title, meta, s)),
+                if (season != null) ...[
+                  if (seasons.length > 1)
+                    SeasonBar(seasons, season.number, (n) => setState(() => _season = n)),
+                  _SeasonHeader(title, meta, season),
+                  for (final e in season.episodes)
+                    _EpisodeTile(title, meta, season.number, e,
+                        key: ValueKey((season.number, e.number))),
+                ],
               ] else
                 _MovieSection(title, meta),
+              const SizedBox(height: 24),
+              Align(alignment: Alignment.centerLeft, child: _Credit(meta.providersLink)),
             ],
           ]),
         ),
       ),
     );
+  }
+
+  Future<void> _toggleHidden(BuildContext context, Work t) async {
+    final lib = context.read<Library>();
+    final session = context.read<Session>();
+    final messenger = ScaffoldMessenger.of(context);
+    if (t.entry.hidden) {
+      if (await confirm(context, 'Tirar o cadeado?',
+          '"${t.meta.title}" volta a aparecer no acesso normal, nos relatórios e na retrospectiva.', 'Tirar')) {
+        await lib.hide([t], false);
+      }
+      return;
+    }
+    if (lib.locks.get(lib.vaultId) == null && !await setLock(context, lib.vaultId)) return;
+    await lib.hide([t], true);
+    if (lib.revealHidden) return;
+    session.navigator.currentState?.popUntil((r) => r.isFirst);
+    messenger.showSnackBar(const SnackBar(
+        duration: Duration(seconds: 7),
+        content: Text(
+            'Título oculto. Para ver, segure seu perfil na tela inicial e arraste até o cadeado.')));
+  }
+
+  /// A do próximo episódio. Com tudo visto, a mais nova que já estreou.
+  static int? _firstSeason(Work t) {
+    final now = DateTime.now();
+    return t.next?.$1 ??
+        t.meta.regular.where((s) => s.aired(now).isNotEmpty).lastOrNull?.number ??
+        t.meta.regular.firstOrNull?.number;
   }
 
   Future<void> _pickCategory(BuildContext context, Work t) async {
@@ -173,6 +234,7 @@ class _Header extends StatelessWidget {
             if (title.ratings.length > 1)
               Text('Média e pior selo de ${title.ratings.length} temporadas', style: muted),
           ],
+          if (meta.fetchedAt > 0) ...[const SizedBox(height: 14), _Services(title, meta)],
         ]),
       ),
     ]);
@@ -185,67 +247,112 @@ class _Actions extends StatelessWidget {
   final Meta meta;
   @override
   Widget build(BuildContext context) {
-    final lib = context.read<Library>();
     final e = title.entry;
-    return Wrap(spacing: 8, runSpacing: 8, children: [
+    final next = meta.isTv ? title.next : null;
+    // No acesso normal, um oculto parece não salvo: nada aponta para o arquivo.
+    final saved = context.read<Library>().see(meta.id) != null;
+    final (s, n) = next == null ? (0, 0) : (next.$1, next.$2.number);
+    final file = !saved || (meta.isTv && next == null)
+        ? null
+        : context.watch<Videos>().fileOf(meta.id, s, n);
+    return Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (file != null)
+        FilledButton.icon(
+            icon: const Icon(Icons.play_arrow),
+            label: Text(meta.isTv ? 'Assistir T$s E$n' : 'Assistir'),
+            onPressed: () => playVideo(context, file)),
       if (title.watches.isEmpty)
         FilterChip(
             avatar: Icon(e.wish ? Icons.bookmark : Icons.bookmark_add_outlined, size: 18),
             showCheckmark: false,
             label: const Text('Quero ver'),
             selected: e.wish,
-            onSelected: (v) => lib.edit(meta, (e) => e.copyWith(wish: v))),
-      FilterChip(
-          avatar: const Icon(Icons.album, size: 18),
-          showCheckmark: false,
-          label: const Text('Tenho no meu arquivo'),
-          selected: e.owned,
-          onSelected: (v) => lib.edit(meta, (e) => e.copyWith(owned: v))),
+            onSelected: (v) =>
+                record(context, meta, (lib) => lib.edit(meta, (e) => e.copyWith(wish: v)))),
       if (e.dropped || title.watches.isNotEmpty)
         FilterChip(
             avatar: const Icon(Icons.do_not_disturb_on_outlined, size: 18),
             showCheckmark: false,
             label: const Text('Abandonei'),
             selected: e.dropped,
-            onSelected: (v) => lib.edit(meta, (e) => e.copyWith(dropped: v))),
+            onSelected: (v) =>
+                record(context, meta, (lib) => lib.edit(meta, (e) => e.copyWith(dropped: v)))),
     ]);
   }
 }
 
-class _Providers extends StatelessWidget {
-  const _Providers(this.meta);
+/// Símbolos dos serviços e, no fim, o disco do acervo pessoal.
+class _Services extends StatelessWidget {
+  const _Services(this.title, this.meta);
+  final Work title;
   final Meta meta;
-  static const _labels = {
-    'assinatura': 'Assinatura',
-    'gratis': 'Grátis',
-    'aluguel': 'Aluguel',
-    'compra': 'Compra',
-  };
+  static const _size = 40.0;
+
   @override
   Widget build(BuildContext context) {
-    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SectionTitle('Onde assistir no Brasil'),
-      if (meta.providers.isEmpty) Text('Nenhum serviço informado no momento.', style: muted),
-      for (final e in _labels.entries)
-        if (meta.providers[e.key] case final List<String> names)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(width: 84, child: Text(e.value, style: muted)),
-              Expanded(child: Text(names.join(', '))),
+    final c = Theme.of(context).colorScheme;
+    final owned = title.entry.owned;
+    return Wrap(spacing: 10, runSpacing: 10, children: [
+      for (final o in offersOf(meta))
+        if (o.tag case final String tag)
+          Semantics(
+            label: '${o.name}, $tag',
+            excludeSemantics: true,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Opacity(opacity: .4, child: ServiceLogo(o.name, o.logo, size: _size)),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                    color: c.surfaceContainerHighest, borderRadius: BorderRadius.circular(4)),
+                child: Text(tag,
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+              ),
             ]),
+          )
+        else
+          Semantics(
+              label: o.name,
+              excludeSemantics: true,
+              child: ServiceLogo(o.name, o.logo, size: _size)),
+      Tooltip(
+        message: owned ? 'Tirar do acervo pessoal' : 'Tenho no acervo pessoal',
+        child: Material(
+          color: owned ? c.primary : Colors.transparent,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(_size * .22),
+              side: owned ? BorderSide.none : BorderSide(color: c.outline)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => record(
+                context, meta, (lib) => lib.edit(meta, (e) => e.copyWith(owned: !owned))),
+            child: SizedBox.square(
+                dimension: _size,
+                child: Icon(owned ? Icons.album : Icons.add,
+                    color: owned ? c.onPrimary : c.onSurfaceVariant)),
           ),
-      Row(children: [
-        Text('Dados: JustWatch', style: muted.copyWith(fontSize: 12)),
-        if (meta.providersLink != null)
-          TextButton(
-              onPressed: () =>
-                  launchUrl(Uri.parse(meta.providersLink!), mode: LaunchMode.externalApplication),
-              child: const Text('Ver ofertas')),
-      ]),
+        ),
+      ),
     ]);
   }
+}
+
+/// O TMDB exige citar o JustWatch onde usa os dados dele.
+class _Credit extends StatelessWidget {
+  const _Credit(this.link);
+  final String? link;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: link == null
+            ? null
+            : () => launchUrl(Uri.parse(link!), mode: LaunchMode.externalApplication),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Text('Dados: JustWatch',
+              style: TextStyle(
+                  fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ),
+      );
 }
 
 class _MovieSection extends StatelessWidget {
@@ -254,7 +361,6 @@ class _MovieSection extends StatelessWidget {
   final Meta meta;
   @override
   Widget build(BuildContext context) {
-    final lib = context.read<Library>();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SectionTitle('Seu registro'),
       Wrap(spacing: 10, runSpacing: 10, children: [
@@ -263,7 +369,8 @@ class _MovieSection extends StatelessWidget {
             label: Text(title.watches.isEmpty ? 'Já assisti' : 'Assisti de novo'),
             onPressed: () async {
               final when = await askWhen(context);
-              if (when != null) await lib.watch(meta, [(0, 0)], when.$1);
+              if (when == null || !context.mounted) return;
+              await record(context, meta, (lib) => lib.watch(meta, [(0, 0)], when.$1));
             }),
         OutlinedButton.icon(
             icon: const Icon(Icons.star_outline),
@@ -341,104 +448,116 @@ class WatchHistory extends StatelessWidget {
   }
 }
 
-class _SeasonCard extends StatelessWidget {
-  const _SeasonCard(this.title, this.meta, this.season);
+/// Resumo e ações da temporada escolhida.
+class _SeasonHeader extends StatelessWidget {
+  const _SeasonHeader(this.title, this.meta, this.season);
   final Work title;
   final Meta meta;
   final Season season;
 
   @override
   Widget build(BuildContext context) {
-    final lib = context.read<Library>();
     final t = Theme.of(context);
-    final now = DateTime.now();
     final n = season.number;
-    final aired = season.aired(now).toList();
-    final seen = aired.where((e) => title.timesSeen(n, e.number) > 0).length;
-    final rating = title.ratings[n];
-    final total = aired.fold(0, (s, e) => s + meta.minutesFor(n, e.number));
+    final aired = season.aired(DateTime.now()).toList();
     final unseen = [
       for (final e in aired)
         if (title.timesSeen(n, e.number) == 0) (n, e.number),
     ];
+    final rating = title.ratings[n];
+    final total = aired.fold(0, (s, e) => s + meta.minutesFor(n, e.number));
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        shape: const Border(),
-        initiallyExpanded: title.next?.$1 == n && seen > 0,
-        title: Text(season.name.isEmpty ? 'Temporada $n' : season.name),
-        subtitle: Text(aired.isEmpty
-            ? (season.airDate == null
-                ? 'Sem data de estreia'
-                : 'Estreia em ${dateFormat.format(season.airDate!)}')
-            : '$seen de ${aired.length} episódios · ${formatMinutes(total)}'),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (rating?.score != null) ScoreText(rating!.score!.toDouble()),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(season.name.isEmpty ? 'Temporada $n' : season.name,
+                  style: t.textTheme.titleMedium),
+              const SizedBox(height: 2),
+              Text(
+                  aired.isEmpty
+                      ? (season.airDate == null
+                          ? 'Sem data de estreia'
+                          : 'Estreia em ${dateFormat.format(season.airDate!)}')
+                      : '${aired.length - unseen.length} de ${aired.length} episódios · ${formatMinutes(total)}',
+                  style: TextStyle(color: t.colorScheme.onSurfaceVariant)),
+            ]),
+          ),
+          if (rating?.score != null)
+            ScoreText(rating!.score!.toDouble(), style: const TextStyle(fontSize: 20)),
           if (rating?.seal != null)
             Padding(padding: const EdgeInsets.only(left: 6), child: SealIcon(rating!.seal!)),
           for (final m in rating?.markers ?? const <Marker>{})
             Padding(padding: const EdgeInsets.only(left: 4), child: MarkerIcon(m)),
-          const Icon(Icons.expand_more),
         ]),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(spacing: 8, runSpacing: 8, children: [
-                OutlinedButton.icon(
-                    icon: const Icon(Icons.star_outline),
-                    label: Text(rating == null ? 'Avaliar temporada' : 'Editar avaliação'),
-                    onPressed: () => showRatingSheet(context, meta, n, rating)),
-                if (aired.isNotEmpty)
-                  TextButton.icon(
-                      icon: const Icon(Icons.done_all),
-                      label: Text(unseen.isEmpty ? 'Vi tudo de novo' : 'Marcar o que falta'),
-                      onPressed: () async {
-                        final when = await askWhen(context);
-                        if (when == null) return;
-                        await lib.watch(meta,
-                            unseen.isEmpty ? [for (final e in aired) (n, e.number)] : unseen, when.$1);
-                      }),
-              ]),
-            ),
-          ),
-          if (rating != null && rating.comment.isNotEmpty)
-            Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Align(alignment: Alignment.centerLeft, child: Text('"${rating.comment}"'))),
-          for (final e in season.episodes)
-            _EpisodeTile(title, meta, n, e, e.airedBy(now), t),
-        ],
-      ),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+              icon: const Icon(Icons.star_outline),
+              label: Text(rating == null ? 'Avaliar temporada' : 'Editar avaliação'),
+              onPressed: () => showRatingSheet(context, meta, n, rating)),
+          if (aired.isNotEmpty)
+            TextButton.icon(
+                icon: const Icon(Icons.done_all),
+                label: Text(unseen.isEmpty ? 'Vi tudo de novo' : 'Marcar o que falta'),
+                onPressed: () async {
+                  final when = await askWhen(context);
+                  if (when == null || !context.mounted) return;
+                  final slots = unseen.isEmpty ? [for (final e in aired) (n, e.number)] : unseen;
+                  await record(context, meta, (lib) => lib.watch(meta, slots, when.$1));
+                }),
+        ]),
+        if (rating != null && rating.comment.isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 10), child: Text('"${rating.comment}"')),
+      ]),
     );
   }
 }
 
 class _EpisodeTile extends StatelessWidget {
-  const _EpisodeTile(this.title, this.meta, this.season, this.ep, this.aired, this.theme);
+  const _EpisodeTile(this.title, this.meta, this.season, this.ep, {super.key});
   final Work title;
   final Meta meta;
   final int season;
   final Episode ep;
-  final bool aired;
-  final ThemeData theme;
 
   @override
   Widget build(BuildContext context) {
-    final lib = context.read<Library>();
+    final aired = ep.airedBy(DateTime.now());
     final seen = title.seen(season, ep.number);
     final slot = [(season, ep.number)];
+    final file = context.read<Library>().see(meta.id) == null
+        ? null
+        : context.watch<Videos>().fileOf(meta.id, season, ep.number);
+    final menu = PopupMenuButton<void>(
+      tooltip: 'Opções do episódio',
+      itemBuilder: (_) => [
+        PopupMenuItem(
+            onTap: () async {
+              final when = await askWhen(context);
+              if (when == null || !context.mounted) return;
+              await record(context, meta, (lib) => lib.watch(meta, slot, when.$1));
+            },
+            child: Text(seen.isEmpty ? 'Marcar com data' : 'Assisti de novo')),
+        if (seen.isNotEmpty)
+          PopupMenuItem(onTap: () => _history(context), child: const Text('Ver registros')),
+      ],
+    );
     return ListTile(
       enabled: aired,
+      contentPadding: EdgeInsets.zero,
       leading: Checkbox(
         value: seen.isNotEmpty,
         semanticLabel: 'Episódio ${ep.number} visto',
         onChanged: !aired
             ? null
             : (v) async {
-                if (v == true) return lib.watch(meta, slot, DateTime.now());
+                if (v == true) {
+                  return record(context, meta, (lib) => lib.watch(meta, slot, DateTime.now()));
+                }
+                final lib = context.read<Library>();
                 if (seen.length == 1 ||
                     await confirm(context, 'Desmarcar episódio?',
                         'Você tem ${seen.length} registros dele. Todos serão apagados.', 'Apagar')) {
@@ -457,19 +576,15 @@ class _EpisodeTile extends StatelessWidget {
       ].join(' · ')),
       trailing: !aired
           ? null
-          : PopupMenuButton<void>(
-              tooltip: 'Opções do episódio',
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                    onTap: () async {
-                      final when = await askWhen(context);
-                      if (when != null) await lib.watch(meta, slot, when.$1);
-                    },
-                    child: Text(seen.isEmpty ? 'Marcar com data' : 'Assisti de novo')),
-                if (seen.isNotEmpty)
-                  PopupMenuItem(onTap: () => _history(context), child: const Text('Ver registros')),
-              ],
-            ),
+          : file == null
+              ? menu
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                      tooltip: 'Assistir episódio ${ep.number}',
+                      icon: const Icon(Icons.play_circle_outline),
+                      onPressed: () => playVideo(context, file)),
+                  menu,
+                ]),
     );
   }
 
@@ -481,8 +596,8 @@ class _EpisodeTile extends StatelessWidget {
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
               children: [
-                Text('T$season E${ep.number} · ${ep.name}', style: theme.textTheme.titleMedium),
-                WatchHistory(lib.find(meta.id)?.seen(season, ep.number) ?? const []),
+                Text('T$season E${ep.number} · ${ep.name}', style: Theme.of(context).textTheme.titleMedium),
+                WatchHistory(lib.see(meta.id)?.seen(season, ep.number) ?? const []),
               ]),
         ),
       );

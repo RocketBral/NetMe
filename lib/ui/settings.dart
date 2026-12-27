@@ -8,91 +8,216 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/alerts.dart';
 import '../core/backup.dart';
 import '../core/library.dart';
+import '../core/session.dart';
 import '../core/sync.dart';
 import '../core/tracker.dart';
+import '../core/videos.dart';
+import '../core/version.dart';
 import 'common.dart';
+import 'hidden.dart';
+import 'player/player_settings.dart';
+import 'profiles.dart';
 
+/// Menu de ajustes: cada categoria abre a própria página.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
+  static final _menu = [
+    (Icons.tune, 'Preferências', 'Tema, perfil e detecção', const PreferencesPage()),
+    if (Videos.supported)
+      (Icons.play_circle_outline, 'Reprodutor de vídeo', 'Pastas, legendas e decodificador', const PlayerSettingsPage()),
+    (Icons.vpn_key_outlined, 'Chaves de API', 'TMDB e Streaming Availability', const KeysPage()),
+    (Icons.notifications_outlined, 'Notificações', 'Temporadas novas', const NotificationsPage()),
+    (Icons.sync, 'Backup e sincronização', 'Exportar, importar e ligar seus aparelhos', const DataPage()),
+    (Icons.info_outline, 'Sobre', 'Versão, última atualização e créditos', const AboutPage()),
+  ];
+
+  @override
+  Widget build(BuildContext context) => _Column([
+        const SectionTitle('Ajustes'),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            for (final (icon, name, about, page) in _menu)
+              ListTile(
+                  leading: Icon(icon),
+                  title: Text(name),
+                  subtitle: Text(about),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                      context, MaterialPageRoute<void>(builder: (_) => page))),
+          ]),
+        ),
+      ]);
+}
+
+class _Column extends StatelessWidget {
+  const _Column(this.children);
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: children),
+        ),
+      );
+}
+
+class _Page extends StatelessWidget {
+  const _Page(this.title, this.children);
+  final String title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: Text(title)), body: SafeArea(child: _Column(children)));
+}
+
+class PreferencesPage extends StatelessWidget {
+  const PreferencesPage({super.key});
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
-    final store = lib.store;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
-          const SectionTitle('Busca de títulos'),
-          _KeyField(
-            store: 'tmdbKey',
-            label: 'Chave do TMDB',
-            help: 'Necessária para buscar títulos, capas e episódios. É gratuita para uso pessoal.',
-            url: 'https://www.themoviedb.org/settings/api',
-            validate: (lib) => lib.tmdb.search('teste'),
+    final p = lib.profile;
+    return _Page('Preferências', [
+      const SectionTitle('Aparência'),
+      Card(
+        child: ListTile(
+          title: const Text('Tema'),
+          trailing: SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'system', icon: Icon(Icons.brightness_auto), tooltip: 'Do sistema'),
+              ButtonSegment(value: 'light', icon: Icon(Icons.light_mode), tooltip: 'Claro'),
+              ButtonSegment(value: 'dark', icon: Icon(Icons.dark_mode), tooltip: 'Escuro'),
+            ],
+            selected: {lib.store.local('theme') ?? 'system'},
+            onSelectionChanged: (v) => lib.store.setLocal('theme', v.first),
           ),
-          const SizedBox(height: 14),
-          const _KeyField(
-            store: 'catalogKey',
-            label: 'Chave do Streaming Availability (opcional)',
-            help: 'Mostra o que entra e sai dos streamings. Gratuita até 1.000 consultas por mês.',
-            url: 'https://www.movieofthenight.com/about/api',
-          ),
-          const SectionTitle('Conta e sincronização'),
-          const _SyncCard(),
-          const SectionTitle('Detectar o que assisto'),
-          const _TrackingCard(),
-          const SectionTitle('Avisos e aparência'),
-          Card(
-            child: Column(children: [
-              SwitchListTile(
-                  title: const Text('Avisar sobre temporadas novas'),
-                  subtitle: const Text('De séries cujas temporadas anteriores você terminou'),
-                  value: store.local('notify') != '0',
-                  onChanged: (v) async {
-                    await store.setLocal('notify', v ? '1' : '0');
-                    if (v) await Alerts.askPermission();
-                  }),
-              ListTile(
-                title: const Text('Tema'),
-                trailing: SegmentedButton<String>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 'system', icon: Icon(Icons.brightness_auto), tooltip: 'Do sistema'),
-                    ButtonSegment(value: 'light', icon: Icon(Icons.light_mode), tooltip: 'Claro'),
-                    ButtonSegment(value: 'dark', icon: Icon(Icons.dark_mode), tooltip: 'Escuro'),
-                  ],
-                  selected: {store.local('theme') ?? 'system'},
-                  onSelectionChanged: (v) => store.setLocal('theme', v.first),
-                ),
-              ),
-            ]),
-          ),
-          const SectionTitle('Seus dados'),
-          Card(
-            child: Column(children: [
-              ListTile(
-                  leading: const Icon(Icons.upload_file),
-                  title: const Text('Exportar tudo'),
-                  subtitle: const Text('Um arquivo com notas, selos, datas e capas. Sem senha nem chaves.'),
-                  onTap: () => guard(context, () => _export(context, lib))),
-              ListTile(
-                  leading: const Icon(Icons.download),
-                  title: const Text('Importar arquivo'),
-                  subtitle: const Text('Junta com o que já está aqui, sem duplicar'),
-                  onTap: () => guard(context, () => _import(context, lib))),
-            ]),
-          ),
-          const SectionTitle('Créditos'),
-          Text(
-            'Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.\n'
-            'Disponibilidade nos streamings: JustWatch, via TMDB.\n'
-            'Entradas e saídas do catálogo: Streaming Availability API, da Movie of the Night.',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.5),
-          ),
+        ),
+      ),
+      const SectionTitle('Perfil e privacidade'),
+      Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          ListTile(
+              leading: Avatar.of(p, size: 36),
+              title: Text(p.name),
+              subtitle: const Text('Nome, ícone, cor, PIN, senha e biometria'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => editCurrentProfile(context)),
+          if (lib.revealHidden)
+            ListTile(
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Títulos ocultos'),
+                subtitle: const Text('Lista, PIN ou senha do cadeado e biometria'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                    context, MaterialPageRoute<void>(builder: (_) => const HiddenPage()))),
+          ListTile(
+              leading: const Icon(Icons.switch_account_outlined),
+              title: const Text('Trocar de perfil'),
+              onTap: context.read<Session>().leave),
         ]),
       ),
-    );
+      const SectionTitle('Detectar o que assisto'),
+      const _TrackingCard(),
+    ]);
+  }
+}
+
+class KeysPage extends StatelessWidget {
+  const KeysPage({super.key});
+  @override
+  Widget build(BuildContext context) => _Page('Chaves de API', [
+        const SizedBox(height: 16),
+        _KeyField(
+          store: 'tmdbKey',
+          label: 'Chave do TMDB',
+          help: 'Necessária para buscar títulos, capas e episódios. É gratuita para uso pessoal.',
+          url: 'https://www.themoviedb.org/settings/api',
+          validate: (lib) => lib.tmdb.search('teste'),
+        ),
+        const SizedBox(height: 14),
+        const _KeyField(
+          store: 'catalogKey',
+          label: 'Chave do Streaming Availability (opcional)',
+          help: 'Mostra o que entra e sai dos streamings. Gratuita até 1.000 consultas por mês.',
+          url: 'https://www.movieofthenight.com/about/api',
+        ),
+      ]);
+}
+
+class NotificationsPage extends StatelessWidget {
+  const NotificationsPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<Library>().store;
+    return _Page('Notificações', [
+      const SizedBox(height: 16),
+      Card(
+        child: SwitchListTile(
+            title: const Text('Avisar sobre temporadas novas'),
+            subtitle: const Text(
+                'De séries cujas temporadas anteriores você terminou. Títulos ocultos nunca avisam.'),
+            value: store.local('notify') != '0',
+            onChanged: (v) async {
+              await store.setLocal('notify', v ? '1' : '0');
+              if (v) await Alerts.askPermission();
+            }),
+      ),
+    ]);
+  }
+}
+
+class AboutPage extends StatelessWidget {
+  const AboutPage({super.key});
+  @override
+  Widget build(BuildContext context) => _Page('Sobre', [
+        const SizedBox(height: 16),
+        Card(
+          child: Column(children: [
+            const ListTile(title: Text('Versão'), trailing: Text(appVersion)),
+            ListTile(
+                title: const Text('Última atualização'),
+                trailing: Text(dateFormat.format(DateTime.parse(appUpdatedAt)))),
+          ]),
+        ),
+        const SectionTitle('Créditos'),
+        Text(
+          'Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.\n'
+          'Disponibilidade nos streamings: JustWatch, via TMDB.\n'
+          'Entradas e saídas do catálogo: Streaming Availability API, da Movie of the Night.',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.5),
+        ),
+      ]);
+}
+
+class DataPage extends StatelessWidget {
+  const DataPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.read<Library>();
+    return _Page('Backup e sincronização', [
+      const SectionTitle('Backup'),
+      Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          ListTile(
+              leading: const Icon(Icons.upload),
+              title: const Text('Exportar tudo'),
+              subtitle: const Text(
+                  'Todos os perfis, com notas, selos, datas e capas. Inclui os títulos ocultos. Sem PIN, senhas nem chaves.'),
+              onTap: () => guard(context, () => _export(context, lib))),
+          ListTile(
+              leading: const Icon(Icons.download),
+              title: const Text('Importar arquivo'),
+              subtitle: const Text('Junta com o que já está aqui, sem duplicar'),
+              onTap: () => guard(context, () => _import(context, lib))),
+        ]),
+      ),
+      const SectionTitle('Conta e sincronização'),
+      const _SyncCard(),
+    ]);
   }
 
   Future<void> _export(BuildContext context, Library lib) async {
@@ -163,6 +288,7 @@ class _KeyFieldState extends State<_KeyField> {
             helperText: widget.help,
             helperMaxLines: 2,
             border: const OutlineInputBorder(),
+            focusedBorder: focusedBorder(context),
           ),
         ),
         Row(children: [
@@ -361,6 +487,16 @@ class _TrackingCardState extends State<_TrackingCard> with WidgetsBindingObserve
               subtitle: const Text('Começa escondido na bandeja'),
               value: _autostart,
               onChanged: _setAutostart),
+        if (tracker.enabled)
+          const ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('Como funciona'),
+            subtitle: Text(
+                'Não precisa salvar o título antes. O que está tocando aparece no Início. '
+                'Ao passar de 60% da duração, é marcado como visto quando você termina ou sai do player. '
+                'Se eu não tiver certeza do que é, fica no Início para você conferir. '
+                'Menos de 5 minutos não conta.'),
+          ),
       ]),
     );
   }

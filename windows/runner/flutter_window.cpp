@@ -6,9 +6,11 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "media_snapshot.h"
+#include "player_bridge.h"
 
 namespace {
 constexpr UINT kMediaReady = WM_APP + 71;
+constexpr UINT kThumbnailReady = WM_APP + 72;
 
 using flutter::EncodableList;
 using flutter::EncodableMap;
@@ -36,6 +38,41 @@ EncodableValue* ReadSnapshot() {
       {EncodableValue("sessions"), EncodableValue(sessions)},
       {EncodableValue("windows"), EncodableValue(windows)},
   });
+}
+
+// A finished thumbnail, on its way back to the platform thread.
+struct ThumbnailReply {
+  std::unique_ptr<flutter::MethodResult<EncodableValue>> result;
+  int64_t length = 0;
+};
+
+void HandlePlayer(HWND hwnd, const flutter::MethodCall<EncodableValue>& call,
+                  std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+  const auto* text = std::get_if<std::string>(call.arguments());
+  const auto* on = std::get_if<bool>(call.arguments());
+  const auto* map = std::get_if<EncodableMap>(call.arguments());
+  if (call.method_name() == "folder" && text) {
+    result->Success(EncodableValue(KnownFolder(*text)));
+  } else if (call.method_name() == "playing" && on) {
+    KeepScreenOn(*on);
+    result->Success();
+  } else if (call.method_name() == "close") {
+    KeepScreenOn(false);
+    result->Success();
+  } else if (call.method_name() == "preview" && map) {
+    const auto from = std::get<std::string>(map->at(EncodableValue("from")));
+    const auto to = std::get<std::string>(map->at(EncodableValue("to")));
+    // std::function must be copyable, so the reply travels as a plain pointer.
+    auto* reply = new ThumbnailReply{std::move(result)};
+    RunInBackground([hwnd, from, to, reply] {
+      reply->length = SaveThumbnail(from, to);
+      if (!::PostMessage(hwnd, kThumbnailReady, 0, reinterpret_cast<LPARAM>(reply))) {
+        delete reply;
+      }
+    });
+  } else {
+    result->NotImplemented();
+  }
 }
 }  // namespace
 
@@ -87,6 +124,15 @@ bool FlutterWindow::OnCreate() {
         });
       });
 
+  player_channel_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "netme/player",
+      &flutter::StandardMethodCodec::GetInstance());
+  player_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+        HandlePlayer(GetHandle(), call, std::move(result));
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -103,6 +149,7 @@ void FlutterWindow::OnDestroy() {
   if (media_thread_.joinable()) media_thread_.join();
   media_result_ = nullptr;
   media_channel_ = nullptr;
+  player_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -121,6 +168,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       media_result_->Success(*value);
       media_result_ = nullptr;
     }
+    return 0;
+  }
+
+  if (message == kThumbnailReady) {
+    std::unique_ptr<ThumbnailReply> reply(reinterpret_cast<ThumbnailReply*>(lparam));
+    if (player_channel_) reply->result->Success(EncodableValue(reply->length));
     return 0;
   }
 

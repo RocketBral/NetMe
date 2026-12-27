@@ -65,8 +65,8 @@ class Tmdb {
     return getJson(client, uri, {if (bearer) 'Authorization': 'Bearer $key'}, service: 'TMDB');
   }
 
-  Future<List<Meta>> search(String text) async {
-    final j = await _get('/search/multi', {'query': text});
+  Future<List<Meta>> search(String text, {String language = 'pt-BR'}) async {
+    final j = await _get('/search/multi', {'query': text, 'language': language});
     return [
       for (final r in (j['results'] as List).cast<Map>())
         if (r['media_type'] == 'movie' || r['media_type'] == 'tv')
@@ -163,6 +163,11 @@ class Tmdb {
         'aluguel': names(['rent']),
         'compra': names(['buy']),
       }..removeWhere((_, v) => v.isEmpty),
+      logos: {
+        for (final kind in ['flatrate', 'free', 'ads', 'rent', 'buy'])
+          for (final p in (br?[kind] as List? ?? []).cast<Map>())
+            if (p['logo_path'] case final String logo) p['provider_name'] as String: logo,
+      },
       providersLink: br?['link'] as String?,
       fetchedAt: DateTime.now().millisecondsSinceEpoch,
     );

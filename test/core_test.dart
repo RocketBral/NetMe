@@ -1,19 +1,26 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:netme/core/alerts.dart';
 import 'package:netme/core/backup.dart';
+import 'package:netme/core/brands.dart';
 import 'package:netme/core/covers.dart';
 import 'package:netme/core/library.dart';
+import 'package:netme/core/locks.dart';
 import 'package:netme/core/models.dart';
+import 'package:netme/core/session.dart';
+import 'package:netme/core/shelves.dart';
 import 'package:netme/core/stats.dart';
 import 'package:netme/core/store.dart';
 import 'package:netme/core/sync.dart';
 import 'package:netme/core/tmdb.dart';
 import 'package:netme/core/tracker.dart';
+import 'package:netme/core/version.dart';
+import 'package:netme/ui/profiles.dart';
 
 final offline = MockClient((_) async => http.Response('', 404));
 
@@ -170,6 +177,173 @@ void main() {
     expect(c.file('../../fora').parent.path, c.dir.path);
   });
 
+  group('perfis e ocultos', () {
+    Meta film(int id, [Map<String, List<String>> prov = const {}]) => Meta(
+        tmdbId: id, isTv: false, title: 'Filme $id', originalTitle: 'Film $id', runtime: 100,
+        providers: prov, fetchedAt: 1);
+    Future<Library> open(String n) async => Library(await Store.open('${dir.path}/$n.db'),
+        Covers(Directory('${dir.path}/$n'), client: MockClient((_) async => http.Response('', 404))));
+
+    test('cada perfil tem a própria lista e excluir um não afeta o outro', () async {
+      final lib = await open('perfis');
+      final at = DateTime(2026, 12, 1, 20);
+      await lib.watch(film(1), [(0, 0)], at);
+      await lib.rate(film(1), Rating('movie:1', 0, score: 90));
+      final bia = await lib.saveProfile(null, 'Bia', 2);
+      await lib.useProfile(bia);
+      expect(lib.titles, isEmpty);
+      await lib.rate(film(1), Rating('movie:1', 0, score: 10));
+      await lib.edit(film(2), (e) => e.copyWith(wish: true));
+      expect(lib.titles.map((t) => t.id), unorderedEquals(['movie:1', 'movie:2']));
+      expect(lib.find('movie:1')!.score, 10);
+      await lib.useProfile(Profile.main);
+      expect(lib.titles.single.score, 90);
+      expect(lib.titles.single.watches.length, 1);
+      await lib.deleteProfile(bia);
+      expect(lib.profiles.length, 1);
+      expect(lib.titles.single.score, 90);
+      expect(lib.store.get('meta', 'movie:2'), isNull); // ninguém mais usa
+      expect(lib.store.get('meta', 'movie:1'), isNotNull);
+    });
+
+    test('oculto só aparece e conta para quem entrou pelo cadeado', () async {
+      final lib = await open('ocultos');
+      await lib.watch(film(1), [(0, 0)], DateTime.now());
+      await lib.edit(film(2), (e) => e.copyWith(wish: true));
+      await lib.addDetection(
+          Detection('d', 'Netflix', const ['Filme 1'], DateTime.now(), 9));
+      expect(visiblePending(lib).length, 1);
+      await lib.hide(lib.titles.toList(), true);
+      expect(lib.titles, isEmpty);
+      expect(lib.wishTitles, isEmpty);
+      expect(lib.see('movie:1'), isNull); // na busca, parece não salvo
+      expect(visiblePending(lib), isEmpty);
+      expect(lib.hiddenTitles.length, 2);
+
+      WidgetsFlutterBinding.ensureInitialized(); // a sessão fecha as telas abertas
+      final session = Session(lib);
+      await session.enter(Profile.main, vault: true);
+      expect(lib.titles.length, 2);
+      expect(lib.wishTitles.single.id, 'movie:2');
+      expect(lib.see('movie:1')!.watches.length, 1);
+      expect(visiblePending(lib).length, 1);
+      expect(lib.openTitles, isEmpty); // avisos saem do app: nunca citam ocultos
+
+      session.paused(); // sair do app
+      expect(session.entered, isFalse);
+      expect(lib.titles, isEmpty);
+      session.resumed();
+      expect(session.entered, isFalse);
+      await session.enter(Profile.main);
+      expect(lib.titles, isEmpty);
+      session.dispose();
+    });
+
+    test('detecção continua registrando o oculto, sem mostrar no acesso normal', () async {
+      final lib = await open('detecta');
+      await lib.edit(film(1), (e) => e.copyWith(hidden: true));
+      await lib.edit(film(3), (e) => e.copyWith(wish: true));
+      final tracker = Tracker(lib);
+      final at = DateTime(2026, 12, 26, 20);
+      await tracker.record(const Playing('Netflix', ['Filme 1']), at, 95); // certeza
+      await tracker.record(const Playing('Netflix', ['Filme 1']), at, 10); // dúvida
+      await tracker.record(const Playing('Netflix', ['Assistindo Filme 1 agora']), at, 95);
+      await tracker.record(const Playing('Netflix', ['Outra coisa']), at, 95);
+      expect(lib.titles.map((t) => t.id), ['movie:3']);
+      expect(visiblePending(lib).single.texts, ['Outra coisa']);
+      lib.revealHidden = true;
+      final w = lib.see('movie:1')!;
+      expect(w.entry.hidden, isTrue);
+      expect(w.watches.single.minutes, 95);
+      // Os 10 minutos a mais do mesmo filme fazem parte da mesma sessão.
+      expect(visiblePending(lib).length, 2);
+    });
+
+    test('no acesso normal, mexer num oculto completa o registro sem apagar', () async {
+      final lib = await open('completa');
+      await lib.rate(film(1), Rating('movie:1', 0, score: 90, comment: 'bom'));
+      await lib.edit(film(1), (e) => e.copyWith(hidden: true));
+      await lib.rate(film(1), Rating('movie:1', 0, seal: Seal.boa));
+      await lib.rate(film(1), const Rating('movie:1', 0));
+      await lib.watch(film(1), [(0, 0)], DateTime.now());
+      expect(lib.titles, isEmpty);
+      final w = lib.find('movie:1')!;
+      expect(w.entry.hidden, isTrue);
+      expect((w.score, w.worstSeal, w.ratings[0]!.comment), (90, Seal.boa, 'bom'));
+      expect(w.watches.length, 1);
+    });
+
+    test('cor do perfil é guardada, e perfil antigo segue sem cor', () async {
+      final lib = await open('cor');
+      final id = await lib.saveProfile(null, 'Bia', 11, 0xFF1B5E20);
+      expect(lib.profiles.last.color, 0xFF1B5E20);
+      await lib.store.put('profile', id, {'name': 'Bia', 'avatar': 3});
+      expect(lib.profiles.last.color, isNull);
+      expect(avatars.length, 12);
+      expect(avatarColors.length, 15);
+    });
+
+    test('senhas: diferentes entre si, com espera após erros e fora do backup', () async {
+      final lib = await open('senhas');
+      final locks = lib.locks;
+      await locks.set(Profile.main, '1234', pin: true, bio: false);
+      await expectLater(locks.set(lib.vaultId, '1234', pin: false, bio: false),
+          throwsA(isA<LockException>()));
+      await lib.store.setLocal('user', 'eu');
+      await lib.store.setLocal('syncKey', await deriveKey('eu', 'conta-longa'));
+      await expectLater(locks.set(lib.vaultId, 'conta-longa', pin: false, bio: false),
+          throwsA(isA<LockException>()));
+      await locks.set(lib.vaultId, 'segredo', pin: false, bio: false);
+      expect(await locks.verify(lib.vaultId, 'segredo'), isTrue);
+      for (var i = 0; i < 5; i++) {
+        expect(await locks.verify(Profile.main, '0000'), isFalse);
+      }
+      await expectLater(locks.verify(Profile.main, '1234'), throwsA(isA<LockException>()));
+      final other = await open('senhas2');
+      await Backup.import(other, await Backup.export(lib));
+      expect(other.store.all('lock'), isEmpty);
+    });
+
+    test('serviços: junta nomes, etiqueta só o que é pago à parte', () {
+      final o = offersOf(film(1, {
+        'assinatura': ['Netflix', 'Netflix Standard with Ads', 'Amazon Prime Video'],
+        'aluguel': ['Apple TV', 'Google Play Movies', 'Amazon Video'],
+        'compra': ['Apple TV', 'Claro video'],
+      }));
+      expect({for (final x in o) x.name: x.tag}, {
+        'Netflix': null,
+        'Prime Video': null,
+        'Apple TV': r'$$$',
+        'Google Play': 'ALUGUEL',
+        'Claro tv+': 'COMPRA',
+      });
+    });
+
+    test('blocos mudam com a entrada, mas não perdem título', () async {
+      final lib = await open('blocos');
+      for (var i = 1; i <= 9; i++) {
+        await lib.edit(film(i, {i.isEven ? 'assinatura' : 'aluguel': [i % 4 == 0 ? 'Netflix' : 'Disney Plus']}),
+            (e) => e.copyWith(wish: i < 7, owned: i == 7, dropped: i == 8));
+      }
+      Set<String> ids(List<Shelf> s) => {for (final x in s) for (final w in x.items) w.id};
+      final orders = <String>{};
+      for (var seed = 0; seed < 20; seed++) {
+        final s = homeShelves(lib.titles, seed);
+        expect(ids(s).length, 9);
+        expect(s.map((x) => x.name).toSet().length, s.length);
+        orders.add(s.map((x) => x.name).join());
+      }
+      expect(orders.length, greaterThan(5));
+      expect(homeShelves(lib.titles, 3).map((s) => s.name),
+          homeShelves(lib.titles, 3).map((s) => s.name));
+      expect(ids(wishShelves(lib.wishTitles)).length, 6);
+    });
+
+    test('versão do Sobre é a do pubspec', () {
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: $appVersion+'));
+    });
+  });
+
   group('sincronização', () {
     late String key, wrong;
     setUpAll(() async {
@@ -322,7 +496,138 @@ void main() {
       await t.record(const Playing('Netflix', []), at, 45);
       await t.record(const Playing('Netflix', ['O Farol']), at, 2);
       expect(lib.find(movie.id)!.watches.length, 1);
-      expect(lib.pending.length, 2);
+      expect(lib.pending.length, 1); // só a sessão sem título
+      await t.record(const Playing('Netflix', ['O Farol']), at.add(const Duration(days: 3)), 20);
+      expect(lib.pending.length, 2); // outro dia: é uma sessão nova
+    });
+
+    // Textos reais do app da Netflix em um tablet: ele não diz o nome da série.
+    const netflix = ['Mais Nunca é Demais', 'T1:E7 - Mais Nunca é Demais'];
+    Meta series(int id, String title, String seventh) => Meta(
+          tmdbId: id, isTv: true, title: title, originalTitle: title, runtime: 50, fetchedAt: 1,
+          seasons: [
+            Season(1, 'Temporada 1', DateTime(2020), [
+              for (var e = 1; e <= 8; e++)
+                Episode(e, e == 7 ? seventh : 'Episódio $e', 50, DateTime(2020)),
+            ]),
+          ],
+        );
+
+    test('Netflix sem o nome da série: acha pelo nome do episódio', () async {
+      final lib = await open();
+      await lib.ensure(series(1, 'Uma Série', 'Mais nunca é demais'));
+      await lib.ensure(series(2, 'Outra Série', 'Fim'));
+      final m = matchLibrary(lib.titles, netflix)!;
+      expect((m.title.id, m.season, m.episode), ('tv:1', 1, 7));
+      expect(textsLabel(netflix), 'Mais Nunca é Demais · T1 E7');
+      await Tracker(lib).record(const Playing('Netflix', netflix), DateTime(2026, 12, 26, 20), 45);
+      expect(lib.find('tv:1')!.timesSeen(1, 7), 1);
+      expect(lib.pending, isEmpty);
+      // Duas séries com o mesmo nome de episódio: não chuta.
+      await lib.ensure(series(3, 'Terceira', 'Mais Nunca é Demais'));
+      expect(matchLibrary(lib.titles, netflix), isNull);
+    });
+
+    test('uma série com o nome do episódio não engana', () async {
+      final lib = await open();
+      await lib.ensure(series(4, 'Mais Nunca é Demais', 'Fim'));
+      expect(matchLibrary(lib.titles, netflix), isNull);
+    });
+
+    test('o nome da série manda, mesmo com episódio de nome igual ou genérico', () async {
+      final lib = await open();
+      final at = DateTime(2026, 12, 26, 20);
+      await lib.watch(series(1, 'Uma Série', 'Fim'), [(1, 6)], at, minutes: 50, service: 'Netflix');
+      expect(matchLibrary(lib.titles, ['Outra', 'T1:E7 - Fim']), isNull);
+      expect(suggest(lib, Detection('', 'Netflix', const ['Outra', 'T1:E7 - Fim'], at, 40)), isNull);
+      await lib.ensure(series(2, 'Mais Uma', 'Capítulo 7'));
+      expect(matchLibrary(lib.titles, ['T1:E7 - Capítulo 7']), isNull);
+    });
+
+    test('sugere a série em que você está, sem marcar sozinho', () async {
+      final lib = await open();
+      final at = DateTime(2026, 12, 26, 20);
+      await lib.watch(series(1, 'Uma Série', 'Outro nome'), [(1, 6)], at,
+          minutes: 50, service: 'Netflix');
+      await Tracker(lib)
+          .record(const Playing('Netflix', netflix), at.add(const Duration(hours: 1)), 45);
+      final d = lib.pending.single;
+      final m = suggest(lib, d)!;
+      expect((m.title.id, m.season, m.episode), ('tv:1', 1, 7));
+      expect(lib.find('tv:1')!.timesSeen(1, 7), 0);
+      expect(suggest(lib, Detection('', 'Disney+', d.texts, d.start, 45)), isNull);
+    });
+
+    test('pausar e voltar soma os pedaços até marcar como visto', () async {
+      final lib = await open();
+      await lib.ensure(series(1, 'Uma Série', 'Mais Nunca é Demais'));
+      final t = Tracker(lib);
+      final at = DateTime(2026, 12, 26, 20);
+      await t.record(const Playing('Netflix', netflix), at, 20);
+      expect(lib.pending.single.minutes, 20);
+      await t.record(const Playing('Netflix', netflix), at.add(const Duration(hours: 1)), 3);
+      expect(lib.pending.single.minutes, 23);
+      await t.record(const Playing('Netflix', netflix), at.add(const Duration(hours: 2)), 20);
+      expect(lib.pending, isEmpty);
+      final w = lib.find('tv:1')!.watches.single;
+      expect((w.minutes, w.at), (43, at));
+      // Os créditos, depois, não viram uma pendência nova.
+      await t.record(const Playing('Netflix', netflix), at.add(const Duration(hours: 3)), 6);
+      expect(lib.pending, isEmpty);
+      expect(lib.find('tv:1')!.timesSeen(1, 7), 1);
+    });
+
+    test('identifica pelo TMDB o que não está salvo', () async {
+      final lib = await open();
+      await lib.store.setLocal('tmdbKey', 'x');
+      var online = false;
+      final server = MockClient((r) async {
+        if (!online) throw http.ClientException('sem internet');
+        Object body(Object o) => o;
+        final q = r.url.queryParameters['query'];
+        final Object out;
+        if (r.url.path.endsWith('/search/multi')) {
+          out = body({
+            'results': [
+              if (q == 'cidade submersa')
+                {'id': 7, 'media_type': 'tv', 'name': 'Cidade Submersa', 'original_name': 'Sunken City'},
+              if (q == 'o farol')
+                {'id': 8, 'media_type': 'movie', 'title': 'O Farol', 'original_title': 'The Lighthouse'},
+              if (q == 'emma')
+                for (final id in [9, 10])
+                  {'id': id, 'media_type': 'movie', 'title': 'Emma', 'original_title': 'Emma'},
+            ],
+          });
+        } else if (r.url.path.endsWith('/movie/8')) {
+          out = body({'id': 8, 'title': 'O Farol', 'original_title': 'The Lighthouse', 'runtime': 100});
+        } else {
+          out = body({
+            'id': 7, 'name': 'Cidade Submersa', 'original_name': 'Sunken City',
+            'seasons': [{'season_number': 1, 'name': 'Temporada 1', 'air_date': '2020-01-01'}],
+            'season/1': {
+              'episodes': [
+                {'episode_number': 2, 'name': 'Maré', 'runtime': 50, 'air_date': '2020-01-01'},
+              ],
+            },
+          });
+        }
+        return http.Response.bytes(utf8.encode(jsonEncode(out)), 200);
+      });
+      await http.runWithClient(() async {
+        final t = Tracker(lib);
+        final at = DateTime(2026, 12, 26, 20);
+        await t.record(const Playing('Netflix', ['Cidade Submersa', 'T1:E2 - Maré']), at, 45);
+        expect(lib.pending.length, 1); // sem internet, espera
+        online = true;
+        await t.drain();
+        expect(lib.pending, isEmpty);
+        expect(lib.find('tv:7')!.timesSeen(1, 2), 1);
+        await t.record(const Playing('Prime Video', ['O Farol']), at, 90);
+        expect(lib.find('movie:8')!.watches.single.service, 'Prime Video');
+        // Dois filmes com o mesmo nome: pergunta.
+        await t.record(const Playing('Prime Video', ['Emma']), at, 90);
+        expect(lib.pending.single.texts, ['Emma']);
+      }, () => server);
     });
 
     test('conta só o tempo tocando, sem pausas nem PC dormindo', () async {

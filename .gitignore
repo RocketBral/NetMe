@@ -46,3 +46,4 @@ app.*.map.json
 
 /dist/
 /android/.kotlin/
+/packages/media_kit_libs_windows_video/motor/

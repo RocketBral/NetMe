@@ -9,8 +9,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   // NetMe lives in the tray, so opening it again brings back the same window.
   // Two copies would write to the same database.
-  ::CreateMutexW(nullptr, FALSE, L"Local\\NetMe.SingleInstance");
-  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+  // NETME_DATA picks another database (tests), so that copy may coexist.
+  const bool own_data = ::GetEnvironmentVariableW(L"NETME_DATA", nullptr, 0) > 0;
+  if (!own_data) ::CreateMutexW(nullptr, FALSE, L"Local\\NetMe.SingleInstance");
+  if (!own_data && ::GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"NetMe");
     if (existing) {
       ::ShowWindow(existing, SW_SHOW);

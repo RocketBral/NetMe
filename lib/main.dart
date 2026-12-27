@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:path/path.dart' as p;
@@ -15,14 +16,18 @@ import 'package:workmanager/workmanager.dart';
 import 'core/alerts.dart';
 import 'core/covers.dart';
 import 'core/library.dart';
+import 'core/session.dart';
 import 'core/store.dart';
 import 'core/sync.dart';
 import 'core/tracker.dart';
+import 'core/videos.dart';
 import 'ui/common.dart';
 import 'ui/home.dart';
 import 'ui/news.dart';
+import 'ui/profiles.dart';
 import 'ui/reports.dart';
 import 'ui/settings.dart';
+import 'ui/videos.dart';
 
 Future<Library> openLibrary() async {
   final custom = Platform.environment['NETME_DATA'];
@@ -58,6 +63,8 @@ Future<void> main(List<String> args) async {
       covers: lib.covers,
       deviceName: Platform.isWindows ? Platform.localHostname : 'Celular Android');
   final tracker = Tracker(lib);
+  final session = Session(lib);
+  final videos = Videos(lib);
 
   if (Platform.isWindows) await windowManager.ensureInitialized();
 
@@ -65,6 +72,8 @@ Future<void> main(List<String> args) async {
     providers: [
       ChangeNotifierProvider.value(value: lib),
       ChangeNotifierProvider.value(value: sync),
+      ChangeNotifierProvider.value(value: session),
+      ChangeNotifierProvider.value(value: videos),
       Provider.value(value: tracker),
     ],
     child: NetMeApp(hidden: args.contains('--hidden')),
@@ -80,6 +89,7 @@ class NetMeApp extends StatelessWidget {
     final theme = context.select<Library, String?>((l) => l.store.local('theme'));
     return MaterialApp(
       title: 'NetMe',
+      navigatorKey: context.read<Session>().navigator,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
@@ -93,9 +103,17 @@ class NetMeApp extends StatelessWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       // Permite arrastar listas horizontais com o mouse.
       scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-      home: Services(hidden: hidden, child: const Shell()),
+      home: Services(hidden: hidden, child: const _Gate()),
     );
   }
+}
+
+/// Sem perfil escolhido, só existe a tela de perfis.
+class _Gate extends StatelessWidget {
+  const _Gate();
+  @override
+  Widget build(BuildContext context) =>
+      context.select<Session, bool>((s) => s.entered) ? const Shell() : const ProfilesPage();
 }
 
 /// Liga os serviços de fundo e cuida da bandeja do Windows.
@@ -112,16 +130,31 @@ class _ServicesState extends State<Services>
   late final _lib = context.read<Library>();
   late final _sync = context.read<SyncService>();
   late final _tracker = context.read<Tracker>();
+  late final _session = context.read<Session>();
+  late final _videos = context.read<Videos>();
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _lib.addListener(_sendTheme);
+    _sendTheme();
     _start();
   }
 
+  String? _sentTheme;
+
+  /// A tela de abertura do Android segue o tema escolhido no app.
+  void _sendTheme() {
+    final theme = _lib.store.local('theme') ?? 'system';
+    if (!Platform.isAndroid || theme == _sentTheme) return;
+    _sentTheme = theme;
+    const MethodChannel('netme/media').invokeMethod<void>('theme', theme).ignore();
+  }
+
   Future<void> _start() async {
+    unawaited(_videos.refresh());
     if (Platform.isWindows) await _setupTray();
     await Alerts.init();
     if (Platform.isAndroid) {
@@ -147,7 +180,7 @@ class _ServicesState extends State<Services>
     trayManager.addListener(this);
     await windowManager.setPreventClose(true);
     await windowManager.setMinimumSize(const Size(420, 560));
-    await trayManager.setIcon('assets/app_icon.ico');
+    await trayManager.setIcon('assets/tray_icon.ico');
     await trayManager.setToolTip('NetMe');
     await trayManager.setContextMenu(Menu(items: [
       MenuItem(key: 'open', label: 'Abrir'),
@@ -158,10 +191,16 @@ class _ServicesState extends State<Services>
 
   // Com a detecção ligada, fechar só esconde. Sem ela, fecha de verdade.
   @override
-  Future<void> onWindowClose() async =>
-      _tracker.enabled ? await windowManager.hide() : await _quit();
+  Future<void> onWindowClose() async {
+    if (!_tracker.enabled) return _quit();
+    _session.leave(); // ao reabrir, escolhe o perfil de novo
+    await windowManager.hide();
+  }
 
   Future<void> _quit() async {
+    // Fecha o reprodutor, se estiver aberto, a tempo de guardar onde parou.
+    _session.leave();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
     await _tracker.stop();
     await _sync.stop();
     await trayManager.destroy();
@@ -178,7 +217,11 @@ class _ServicesState extends State<Services>
 
   @override
   Future<void> didChangeAppLifecycleState(AppLifecycleState state) async {
-    if (!Platform.isAndroid || state != AppLifecycleState.resumed) return;
+    if (state == AppLifecycleState.hidden) _session.paused();
+    if (state != AppLifecycleState.resumed) return;
+    _session.resumed();
+    if (!Platform.isAndroid) return;
+    unawaited(_videos.refresh());
     await _lib.store.reload(); // a tarefa de fundo pode ter gravado algo
     if (_tracker.enabled) await _tracker.drain();
     await _sync.announce();
@@ -188,6 +231,7 @@ class _ServicesState extends State<Services>
   @override
   void dispose() {
     _timer?.cancel();
+    _lib.removeListener(_sendTheme);
     WidgetsBinding.instance.removeObserver(this);
     if (Platform.isWindows) {
       windowManager.removeListener(this);
@@ -209,21 +253,15 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _tab = 0;
 
-  static const _tabs = [
-    (Icons.home_outlined, Icons.home, 'Início'),
-    (Icons.bookmark_border, Icons.bookmark, 'Quero ver'),
-    (Icons.upcoming_outlined, Icons.upcoming, 'Novidades'),
-    (Icons.insights_outlined, Icons.insights, 'Relatórios'),
-    (Icons.settings_outlined, Icons.settings, 'Ajustes'),
+  static final _tabs = [
+    (Icons.home_outlined, Icons.home, 'Início', const HomePage()),
+    (Icons.bookmark_border, Icons.bookmark, 'Quero ver', const WishlistPage()),
+    if (Videos.supported)
+      (Icons.play_circle_outline, Icons.play_circle, 'Vídeos', const VideosPage()),
+    (Icons.upcoming_outlined, Icons.upcoming, 'Novidades', const NewsPage()),
+    (Icons.insights_outlined, Icons.insights, 'Relatórios', const ReportsPage()),
+    (Icons.settings_outlined, Icons.settings, 'Ajustes', const SettingsPage()),
   ];
-
-  Widget _page() => switch (_tab) {
-        0 => const HomePage(),
-        1 => const WishlistPage(),
-        2 => const NewsPage(),
-        3 => const ReportsPage(),
-        _ => const SettingsPage(),
-      };
 
   @override
   Widget build(BuildContext context) {
@@ -231,13 +269,14 @@ class _ShellState extends State<Shell> {
     final wide = MediaQuery.sizeOf(context).width >= 720;
     void select(int i) => setState(() => _tab = i);
     final body = Column(children: [
-      if (lib.tmdbKey.isEmpty && _tab != 4)
+      if (lib.tmdbKey.isEmpty && _tab != _tabs.length - 1)
         MaterialBanner(
           leading: const Icon(Icons.vpn_key_outlined),
           content: const Text('Para buscar títulos, cadastre uma chave gratuita do TMDB.'),
-          actions: [TextButton(onPressed: () => select(4), child: const Text('Cadastrar'))],
+          actions: [TextButton(onPressed: () => Navigator.push(
+                    context, MaterialPageRoute<void>(builder: (_) => const KeysPage())), child: const Text('Cadastrar'))],
         ),
-      Expanded(child: _page()),
+      Expanded(child: _tabs[_tab].$4),
     ]);
     return Scaffold(
       body: SafeArea(
@@ -248,8 +287,9 @@ class _ShellState extends State<Shell> {
                   selectedIndex: _tab,
                   onDestinationSelected: select,
                   labelType: NavigationRailLabelType.all,
+                  scrollable: true, // com o celular deitado, os itens não cabem
                   destinations: [
-                    for (final (i, s, l) in _tabs)
+                    for (final (i, s, l, _) in _tabs)
                       NavigationRailDestination(icon: Icon(i), selectedIcon: Icon(s), label: Text(l)),
                   ],
                 ),
@@ -263,7 +303,7 @@ class _ShellState extends State<Shell> {
               selectedIndex: _tab,
               onDestinationSelected: select,
               destinations: [
-                for (final (i, s, l) in _tabs)
+                for (final (i, s, l, _) in _tabs)
                   NavigationDestination(icon: Icon(i), selectedIcon: Icon(s), label: l),
               ],
             ),

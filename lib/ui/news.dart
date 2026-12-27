@@ -44,7 +44,7 @@ class _Mine extends StatelessWidget {
       for (final (t, s, e) in upcoming.take(30))
         ListTile(
           leading: Cover(t.meta, width: 38, radius: 6),
-          title: Text(t.meta.title),
+          title: TitleText(t),
           subtitle: Text('T$s E${e.number} · ${e.name}'),
           trailing: Text(dateFormat.format(e.airDate!)),
           onTap: () => openDetail(context, t.meta),
@@ -53,7 +53,7 @@ class _Mine extends StatelessWidget {
       for (final (t, e) in events.take(60))
         ListTile(
           leading: Cover(t.meta, width: 38, radius: 6),
-          title: Text(t.meta.title),
+          title: TitleText(t),
           subtitle: Row(children: [
             Icon(e.entered ? Icons.login : Icons.logout, size: 16),
             const SizedBox(width: 6),
@@ -154,7 +154,10 @@ class _GeneralState extends State<_General> with AutomaticKeepAliveClientMixin {
           if (snap.hasError) {
             return EmptyState(Icons.cloud_off_outlined, 'Não deu para consultar', '${snap.error}');
           }
-          final items = snap.data!;
+          final items = [
+            for (final c in snap.data!)
+              if (c.meta == null || !lib.concealedId(c.meta!.id)) c,
+          ];
           if (items.isEmpty) {
             return EmptyState(
                 Icons.inbox_outlined,

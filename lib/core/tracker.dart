@@ -6,16 +6,26 @@ import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import 'library.dart';
+import 'look_up.dart';
 import 'models.dart';
+import 'tmdb.dart';
+import 'video_name.dart';
 
 /// O que foi possível entender dos textos do player.
 class Parsed {
-  const Parsed(this.names, this.season, this.episode);
+  const Parsed(this.names, this.season, this.episode, this.episodeName);
 
   /// Possíveis nomes, já normalizados.
   final List<String> names;
   final int? season;
   final int? episode;
+
+  /// O que veio depois do código: "T1:E7 - Nome".
+  final String? episodeName;
+
+  /// O player não disse a série, só o episódio.
+  bool get noShow =>
+      season != null && names.every((n) => ' ${episodeName ?? ''} '.contains(' $n '));
 }
 
 final _seasonEpisode = [
@@ -31,6 +41,7 @@ final _videoFile = RegExp(r'\.(mkv|mp4|avi|mov|m4v|wmv|webm|ts)$', caseSensitive
 
 Parsed parseTexts(Iterable<String> texts) {
   int? season, episode;
+  String? episodeName;
   final names = <String>[];
   for (var t in texts) {
     final isFile = _videoFile.hasMatch(t.trim());
@@ -42,6 +53,8 @@ Parsed parseTexts(Iterable<String> texts) {
       season ??= int.parse(m[1]!);
       episode ??= int.parse(m[2]!);
       cut = m.start;
+      final rest = normalize(t.substring(m.end));
+      if (!isFile && rest.isNotEmpty && !_generic.hasMatch(rest)) episodeName ??= rest;
       break;
     }
     // "Série S01E02 Nome": o nome da série vem antes do código.
@@ -52,7 +65,16 @@ Parsed parseTexts(Iterable<String> texts) {
       if (v.isNotEmpty && !names.contains(v)) names.add(v);
     }
   }
-  return Parsed(names, season, episode);
+  return Parsed(names, season, episode, episodeName);
+}
+
+/// Os textos do player, sem repetir: "Nome · T1 E7".
+String textsLabel(List<String> texts) {
+  final p = parseTexts(texts);
+  if (p.season == null) return texts.join(' · ');
+  final names = texts.where((t) => !_seasonEpisode.any((r) => r.hasMatch(t)));
+  if (names.isEmpty) return texts.join(' · ');
+  return '${names.join(' · ')} · T${p.season} E${p.episode}';
 }
 
 class Match {
@@ -63,6 +85,46 @@ class Match {
   bool get complete => !title.meta.isTv || (season != null && episode != null);
 }
 
+/// Sessões para conferir. No acesso normal, ficam de fora as que apontam para
+/// um título oculto ou só citam o nome dele.
+List<Detection> visiblePending(Library lib) {
+  final hidden = _citesHidden(lib);
+  return [for (final d in lib.pending) if (!hidden(d.texts)) d];
+}
+
+bool Function(List<String>) _citesHidden(Library lib) {
+  if (lib.revealHidden) return (_) => false;
+  final hidden = lib.hiddenTitles.toList();
+  final names = {
+    for (final t in hidden)
+      for (final n in [t.meta.title, t.meta.originalTitle])
+        if (normalize(n).length >= 4) ' ${normalize(n)} ',
+  };
+  return (texts) =>
+      matchLibrary(hidden, texts) != null ||
+      texts.any((t) => names.any(' ${normalize(t)} '.contains));
+}
+
+/// O palpite para uma sessão: pelo nome ou, se só veio o código do episódio,
+/// a série do mesmo serviço em que você está no episódio anterior.
+Match? suggest(Library lib, Detection d) {
+  final found = lib.foundWorks.values.where((w) => !lib.concealedId(w.id));
+  final m = matchLibrary([...lib.titles, ...found], d.texts);
+  final p = parseTexts(d.texts);
+  if (m != null || !p.noShow) return m;
+  (Work, DateTime)? best;
+  for (final t in lib.titles) {
+    if (!t.meta.isTv || t.meta.episode(p.season!, p.episode!) == null) continue;
+    for (final w in t.seen(p.season!, p.episode! - 1)) {
+      final at = w.at;
+      if (at == null || w.service != d.service || at.isAfter(d.start)) continue;
+      if (d.start.difference(at).inDays > 14) continue;
+      if (best == null || at.isAfter(best.$2)) best = (t, at);
+    }
+  }
+  return best == null ? null : Match(best.$1, p.season, p.episode);
+}
+
 /// Procura na sua biblioteca, pelo título em português ou no original.
 Match? matchLibrary(Iterable<Work> titles, Iterable<String> texts) {
   final p = parseTexts(texts);
@@ -70,8 +132,11 @@ Match? matchLibrary(Iterable<Work> titles, Iterable<String> texts) {
     for (final t in titles) {
       if (normalize(t.meta.title) != name && normalize(t.meta.originalTitle) != name) continue;
       if (!t.meta.isTv) return Match(t, 0, 0);
-      if (p.season != null && t.meta.episode(p.season!, p.episode!) != null) {
-        return Match(t, p.season, p.episode);
+      if (p.season != null) {
+        final e = t.meta.episode(p.season!, p.episode!);
+        // Um nome que é o do episódio pode coincidir com o de outra série.
+        if (name == p.episodeName && normalize(e?.name ?? '') != name) continue;
+        if (e != null) return Match(t, p.season, p.episode);
       }
       // Sem o código, tenta achar pelo nome do episódio.
       for (final s in t.meta.regular) {
@@ -85,10 +150,17 @@ Match? matchLibrary(Iterable<Work> titles, Iterable<String> texts) {
       return Match(t, null, null);
     }
   }
-  return null;
+  // Alguns apps não dizem a série, só "T1:E7 - Nome do episódio".
+  if (!p.noShow || p.episodeName == null) return null;
+  final same = {
+    for (final t in titles)
+      if (t.meta.isTv && normalize(t.meta.episode(p.season!, p.episode!)?.name ?? '') == p.episodeName)
+        t.id: t,
+  };
+  return same.length == 1 ? Match(same.values.single, p.season, p.episode) : null;
 }
 
-final _generic = RegExp(r'^(episodio|episode) \d+$');
+final _generic = RegExp(r'^(episodio|episode|ep|capitulo|chapter|parte|part|aula|dia|day)? ?\d+$');
 
 /// Serviços reconhecidos pelo título da janela do navegador.
 final webServices = {
@@ -187,6 +259,17 @@ class _Session {
   Duration played = Duration.zero;
 }
 
+/// O que está aberto agora em um streaming, tocando ou pausado.
+class Live {
+  const Live(this.playing, this.minutes, {required this.paused, this.fraction});
+  final Playing playing;
+  final int minutes;
+  final bool paused;
+
+  /// Em que ponto do episódio você está, se o app informa.
+  final double? fraction;
+}
+
 /// Junta o que o sistema vê tocando e transforma em registros.
 class Tracker {
   Tracker(this.library);
@@ -228,16 +311,57 @@ class Tracker {
     _open.clear();
   }
 
+  // Uma gravação por vez: abrir e voltar ao app podem chamar juntos.
+  Future<void> _queue = Future.value();
+  Future<void> _inTurn(Future<void> Function() work) =>
+      _queue = _queue.catchError((_) {}).then((_) => work());
+
   /// Android: o serviço nativo guarda as sessões mesmo com o app fechado.
-  Future<void> drain() async {
-    if (!Platform.isAndroid) return;
-    final raw = await _channel.invokeMethod<String>('drain');
-    for (final j in (jsonDecode(raw ?? '[]') as List).cast<Map>()) {
-      await record(
-          Playing(j['service'] as String, _clean(RegExp(r'(?!)'), (j['texts'] as List).cast<String>())),
-          DateTime.fromMillisecondsSinceEpoch(j['start'] as int),
-          (j['played'] as int) ~/ 60000);
+  /// Com [again], tenta de novo identificar o que ficou para conferir.
+  Future<void> drain({bool again = true}) => _inTurn(() async {
+        if (Platform.isAndroid) {
+          final raw = await _channel.invokeMethod<String>('drain');
+          for (final j in (jsonDecode(raw ?? '[]') as List).cast<Map>()) {
+            await record(_native(j), DateTime.fromMillisecondsSinceEpoch(j['start'] as int),
+                (j['played'] as int) ~/ 60000);
+          }
+        }
+        if (!again) return;
+        // O título pode ter entrado na biblioteca, ou a internet ter voltado.
+        for (final d in library.pending) {
+          await _settle(d);
+        }
+      });
+
+  Playing _native(Map j) => Playing(
+      j['service'] as String, _clean(RegExp(r'(?!)'), (j['texts'] as List).cast<String>()));
+
+  /// Em andamento agora, sem o que aponta para um oculto.
+  Future<List<Live>> live() async {
+    if (!enabled) return const [];
+    final hidden = _citesHidden(library);
+    final List<Live> all;
+    if (Platform.isAndroid) {
+      final raw = await _channel.invokeMethod<String>('live');
+      all = [
+        for (final j in (jsonDecode(raw ?? '[]') as List).cast<Map>())
+          Live(_native(j), (j['played'] as int) ~/ 60000,
+              paused: j['playing'] != true,
+              fraction: (j['duration'] as int) > 0
+                  ? ((j['position'] as int) / (j['duration'] as int)).clamp(0.0, 1.0)
+                  : null),
+      ];
+    } else {
+      final now = DateTime.now();
+      all = [
+        for (final s in _open.values)
+          Live(s.playing, s.played.inMinutes, paused: now.difference(s.last) > _tick * 2),
+      ];
     }
+    return [
+      for (final l in all)
+        if (l.playing.texts.isNotEmpty && !hidden(l.playing.texts)) l,
+    ];
   }
 
   Future<void> _poll() async {
@@ -268,18 +392,87 @@ class Tracker {
 
   /// Registra sozinho se tiver certeza. Na dúvida, deixa para você confirmar.
   Future<void> record(Playing p, DateTime start, int minutes) async {
-    if (minutes < minMinutes) return;
-    final m = matchLibrary(library.titles, p.texts);
-    final d = Detection(const Uuid().v4(), p.service, p.texts, start, minutes);
-    var status = 'pendente';
-    if (m != null && m.complete) {
-      final total = m.title.meta.minutesFor(m.season!, m.episode!);
-      if (total > 0 && minutes >= total * 0.6) {
-        await library.watch(m.title.meta, [(m.season!, m.episode!)], start,
-            minutes: minutes, service: p.service, auto: true);
-        status = 'automatico';
-      }
+    // Parou e continuou depois: é a mesma sessão, em pedaços.
+    final coded = parseTexts(p.texts).season != null;
+    final before = library.pending
+        .where((d) =>
+            d.service == p.service &&
+            Playing(d.service, d.texts).key == p.key &&
+            (coded || matchLibrary(library.allTitles, d.texts)?.title.meta.isTv == false) &&
+            start.difference(d.start).abs() < _sameSitting)
+        .firstOrNull;
+    if (before != null) {
+      final first = start.isBefore(before.start) ? start : before.start;
+      final d = Detection(before.id, p.service, p.texts, first, before.minutes + minutes);
+      await library.addDetection(d);
+      await _settle(d);
+      return;
     }
-    await library.store.put('detect', d.id, {...d.toJson(), 'status': status});
+    if (minutes < minMinutes) return;
+    final m = matchLibrary(library.allTitles, p.texts);
+    // Voltou só para os créditos de algo que acabou de ser registrado.
+    if (m != null && m.complete && !_enough(m, minutes)) {
+      final again = m.title.seen(m.season!, m.episode!).any((w) =>
+          w.auto && w.at != null && start.difference(w.at!).abs() < _sameSitting);
+      if (again) return;
+    }
+    final d = Detection(const Uuid().v4(), p.service, p.texts, start, minutes);
+    if (!await _settle(d)) await library.addDetection(d);
+  }
+
+  static const _sameSitting = Duration(hours: 24);
+
+  bool _enough(Match m, int minutes) {
+    final total = m.title.meta.minutesFor(m.season!, m.episode!);
+    return total > 0 && minutes >= total * .6;
+  }
+
+  /// Marca como visto se souber o que é e você viu o bastante.
+  Future<bool> _settle(Detection d) async {
+    final m = matchLibrary(library.allTitles, d.texts) ??
+        matchLibrary(library.foundWorks.values, d.texts) ??
+        await _online(d);
+    if (m == null || !m.complete || !_enough(m, d.minutes)) return false;
+    await library.watch(m.title.meta, [(m.season!, m.episode!)], d.start,
+        minutes: d.minutes, service: d.service, auto: true);
+    await library.addDetection(
+        Detection(d.id, d.service, d.texts, d.start, d.minutes, status: 'automatico'));
+    return true;
+  }
+
+  final _asked = <String>{};
+
+  /// O título não precisa estar salvo: procura no TMDB pelo nome exato.
+  Future<Match?> _online(Detection d) async {
+    if (library.tmdbKey.isEmpty || d.service == 'Arquivo pessoal') return null;
+    final p = parseTexts(d.texts);
+    if (p.names.isEmpty || !_asked.add(d.id)) return null;
+    try {
+      final (Meta, int, int)? hit;
+      if (p.season != null) {
+        hit = await lookUp(library.tmdb,
+            FileGuess(const [], p.names, const [], p.season, p.episode, true),
+            episodeName: p.episodeName);
+      } else {
+        hit = await _onlineFilm(p.names.first);
+      }
+      if (hit == null) return null;
+      await library.rememberFound(hit.$1);
+      return Match(
+          library.find(hit.$1.id) ?? library.foundWorks[hit.$1.id]!, hit.$2, hit.$3);
+    } on ApiException {
+      _asked.remove(d.id); // sem internet agora: tenta na próxima vez
+      return null;
+    }
+  }
+
+  /// Sem código de episódio, só serve se uma única obra tem esse nome.
+  Future<(Meta, int, int)?> _onlineFilm(String name) async {
+    final same = [
+      for (final m in await library.tmdb.search(name))
+        if (nameKey(m.title) == nameKey(name) || nameKey(m.originalTitle) == nameKey(name)) m,
+    ];
+    if (same.length != 1 || same.single.isTv) return null;
+    return (await library.tmdb.details(false, same.single.tmdbId), 0, 0);
   }
 }

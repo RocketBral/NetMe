@@ -5,7 +5,20 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import 'models.dart';
+import 'store.dart';
 import 'tmdb.dart';
+
+/// Tudo que tem imagem para guardar: capas dos títulos salvos e logos.
+Set<String> imageIds(Store store) {
+  final ids = <String>{};
+  for (final r in store.all('entry')) {
+    final id = bareId(r.id);
+    if (!ids.add(id)) continue;
+    final logos = store.get('meta', id)?.data['logos'] as Map?;
+    ids.addAll([for (final p in logos?.values ?? const []) Covers.logoId(p as String)]);
+  }
+  return ids;
+}
 
 /// Capas gravadas no aparelho, para funcionar sem internet.
 /// Avisa quem estiver ouvindo quando chega uma nova.
@@ -28,19 +41,29 @@ class Covers extends ChangeNotifier {
   bool _fresh(File f) =>
       f.existsSync() && DateTime.now().difference(f.lastModifiedSync()) < maxAge;
 
-  /// Falso só quando a rede falhou e vale tentar de novo mais tarde.
+  /// Capa e logos dos serviços. Falso só quando a rede falhou.
   Future<bool> ensure(Meta meta) async {
-    if (meta.poster == null || _fresh(file(meta.id)) || !_busy.add(meta.id)) return true;
+    if (meta.poster case final String path) {
+      if (!await _fetch(meta.id, Tmdb.image(path))) return false;
+    }
+    for (final path in {...?meta.logos?.values}) {
+      if (!await _fetch(logoId(path), Tmdb.image(path, size: 'w154'))) return false;
+    }
+    return true;
+  }
+
+  static String logoId(String path) => 'logo:$path';
+
+  Future<bool> _fetch(String id, String url) async {
+    if (_fresh(file(id)) || !_busy.add(id)) return true;
     try {
-      final r = await _client
-          .get(Uri.parse(Tmdb.image(meta.poster!)))
-          .timeout(const Duration(seconds: 20));
-      if (r.statusCode == 200) await save(meta.id, r.bodyBytes, DateTime.now());
+      final r = await _client.get(Uri.parse(url)).timeout(const Duration(seconds: 20));
+      if (r.statusCode == 200) await save(id, r.bodyBytes, DateTime.now());
       return true;
     } on Exception {
       return false;
     } finally {
-      _busy.remove(meta.id);
+      _busy.remove(id);
     }
   }
 

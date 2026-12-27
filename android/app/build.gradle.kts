@@ -31,6 +31,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // O motor de vídeo vem para todos os processadores; leva só os da compilação.
+    val abis = mapOf("android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x64" to "x86_64")
+    val targets = (project.findProperty("target-platform") as String?)?.split(",")?.mapNotNull { abis[it] }
+    if (!targets.isNullOrEmpty()) {
+        packaging.jniLibs.excludes += (abis.values + "x86" - targets.toSet()).map { "lib/$it/**" }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

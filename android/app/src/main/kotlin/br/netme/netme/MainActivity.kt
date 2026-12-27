@@ -1,19 +1,23 @@
 package br.netme.netme
 
+import android.app.UiModeManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.provider.Settings
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private var multicast: WifiManager.MulticastLock? = null
+    private var player: PlayerBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        player = PlayerBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "netme/media")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -26,10 +30,41 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                         result.success(null)
                     }
-                    "drain" -> result.success(SessionLog.drain(this))
+                    // A abertura vem antes do app: o Android guarda o tema para ela.
+                    "theme" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            getSystemService(UiModeManager::class.java).setApplicationNightMode(
+                                when (call.arguments) {
+                                    "light" -> UiModeManager.MODE_NIGHT_NO
+                                    "dark" -> UiModeManager.MODE_NIGHT_YES
+                                    else -> UiModeManager.MODE_NIGHT_AUTO
+                                })
+                        }
+                        result.success(null)
+                    }
+                    "hidePreview" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            setRecentsScreenshotEnabled(call.arguments != true)
+                        }
+                        result.success(null)
+                    }
+                    "drain" -> {
+                        MediaWatcherService.current?.review()
+                        result.success(SessionLog.drain(this))
+                    }
+                    "live" -> {
+                        MediaWatcherService.current?.review()
+                        result.success(SessionLog.live(this))
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        player?.close()
+        player = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     // Sem esta trava, vários aparelhos descartam o broadcast que descobre o PC.

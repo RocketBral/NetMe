@@ -93,17 +93,17 @@ class _ReportsPageState extends State<ReportsPage> {
             const SectionTitle('O que mais ocupou seu tempo'),
             _Bars([
               for (final x in s.byTime.take(8))
-                (x.title.meta.title, x.minutes, () => openDetail(context, x.title.meta)),
+                (TitleText(x.title), x.minutes, () => openDetail(context, x.title.meta)),
             ]),
             if (s.byCategory.length > 1) ...[
               const SectionTitle('Por categoria'),
               _Bars([
-                for (final e in _sorted(s.byCategory)) (e.key.plural, e.value, null),
+                for (final e in _sorted(s.byCategory)) (Text(e.key.plural), e.value, null),
               ]),
             ],
             if (s.byService.isNotEmpty) ...[
               const SectionTitle('Por serviço (sessões detectadas)'),
-              _Bars([for (final e in _sorted(s.byService)) (e.key, e.value, null)]),
+              _Bars([for (final e in _sorted(s.byService)) (Text(e.key), e.value, null)]),
             ],
             if (s.favorites.isNotEmpty) ...[
               const SectionTitle('O que você mais gostou'),
@@ -181,7 +181,7 @@ class _WorkTile extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         contentPadding: EdgeInsets.zero,
         leading: Cover(title.meta, width: 38, radius: 6),
-        title: Text(title.meta.title),
+        title: TitleText(title),
         subtitle: Text(title.category.label),
         trailing: trailing,
         onTap: () => openDetail(context, title.meta),
@@ -295,7 +295,7 @@ class _Columns extends StatelessWidget {
 
 class _Bars extends StatelessWidget {
   const _Bars(this.rows);
-  final List<(String, int, VoidCallback?)> rows;
+  final List<(Widget, int, VoidCallback?)> rows;
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
@@ -309,7 +309,7 @@ class _Bars extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                Expanded(child: label),
                 const SizedBox(width: 12),
                 Text(formatMinutes(value), style: TextStyle(color: c.onSurfaceVariant)),
               ]),

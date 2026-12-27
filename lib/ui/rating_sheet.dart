@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../core/library.dart';
 import '../core/models.dart';
 import 'common.dart';
 
@@ -37,7 +35,7 @@ class _RatingSheetState extends State<_RatingSheet> {
   }
 
   Future<void> _save(Rating r) async {
-    await context.read<Library>().rate(widget.meta, r);
+    await record(context, widget.meta, (lib) => lib.rate(widget.meta, r));
     if (mounted) Navigator.pop(context);
   }
 

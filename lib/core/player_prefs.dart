@@ -1,0 +1,184 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'store.dart';
+
+enum VideoFit {
+  ajustar('Ajustar à tela'),
+  preencher('Preencher, cortando as bordas'),
+  esticar('Esticar'),
+  original('100%, tamanho real'),
+  largo('Forçar 16:9'),
+  classico('Forçar 4:3');
+
+  const VideoFit(this.label);
+  final String label;
+}
+
+/// Quem transforma o arquivo em imagem: o chip do aparelho ou o processador.
+enum Decoder {
+  auto('Auto', 'Automático', 'O app escolhe o melhor para cada vídeo.', 'auto-safe', 'auto-safe'),
+  hwPlus('HW+', 'HW+', 'Direto pelo chip. Gasta menos energia.', 'mediacodec', 'd3d11va'),
+  hw('HW', 'HW', 'Pelo chip, com cópia. Tente se o HW+ falhar.', 'mediacodec-copy', 'd3d11va-copy'),
+  sw('SW', 'SW', 'Pelo processador. Abre quase tudo, mas esquenta mais.', 'no', 'no');
+
+  const Decoder(this.short, this.label, this.about, this._android, this._windows);
+  final String short;
+  final String label;
+  final String about;
+  final String _android;
+  final String _windows;
+
+  /// O nome no motor de vídeo.
+  String get mpv => Platform.isWindows ? _windows : _android;
+}
+
+/// Aparência da barra de reprodução.
+enum BarEffect {
+  sabre('Sabre de luz'),
+  energia('Energia'),
+  raio('Raio'),
+  arcoIris('Arco-íris'),
+  simples('Simples');
+
+  const BarEffect(this.label);
+  final String label;
+}
+
+/// Ajustes do reprodutor, só deste aparelho.
+class PlayerPrefs {
+  const PlayerPrefs({
+    this.size = 1,
+    this.color = 0xFFFFFFFF,
+    this.background = 0,
+    this.outline = true,
+    this.bottom = .06,
+    this.original = false,
+    this.step = 10,
+    this.decoder = Decoder.auto,
+    this.autoNext = true,
+    this.fit = VideoFit.ajustar,
+    this.bar = BarEffect.sabre,
+    this.barColor = 0xFFFF1A24,
+    this.remaining = false,
+  });
+
+  /// Segundos que se pode escolher para avançar e voltar.
+  static final steps = [for (var s = 5; s <= 60; s += 5) s];
+
+  /// Tamanho da legenda, de 0,5 a 2,5.
+  final double size;
+  final int color;
+
+  /// Opacidade do fundo preto da legenda.
+  final double background;
+  final bool outline;
+
+  /// Distância da borda de baixo, em parte da altura da tela.
+  final double bottom;
+
+  /// Mostra legendas ASS com as cores e posições do arquivo.
+  final bool original;
+
+  /// Segundos de cada avanço ou volta.
+  final int step;
+  final Decoder decoder;
+  final bool autoNext;
+  final VideoFit fit;
+  final BarEffect bar;
+  final int barColor;
+
+  /// À esquerda da barra, quanto falta no lugar de quanto já passou.
+  final bool remaining;
+
+  static const barColors = [
+    (0xFFFF1A24, 'Vermelha'),
+    (0xFF2E8BFF, 'Azul'),
+    (0xFF2BE35A, 'Verde'),
+    (0xFFA64DFF, 'Roxa'),
+    (0xFFFFC21A, 'Amarela'),
+    (0xFFFF7A1A, 'Laranja'),
+    (0xFFFF4DB8, 'Rosa'),
+    (0xFFE8F1FF, 'Branca'),
+  ];
+
+  static const colors = [
+    (0xFFFFFFFF, 'Branca'),
+    (0xFFFFEB3B, 'Amarela'),
+    (0xFF80DEEA, 'Azul-clara'),
+    (0xFFA5D6A7, 'Verde-clara'),
+    (0xFFFFB74D, 'Laranja'),
+    (0xFFF48FB1, 'Rosa'),
+    (0xFFBDBDBD, 'Cinza'),
+    (0xFF000000, 'Preta'),
+  ];
+
+  PlayerPrefs copyWith(
+          {double? size,
+          int? color,
+          double? background,
+          bool? outline,
+          double? bottom,
+          bool? original,
+          int? step,
+          Decoder? decoder,
+          bool? autoNext,
+          VideoFit? fit,
+          BarEffect? bar,
+          int? barColor,
+          bool? remaining}) =>
+      PlayerPrefs(
+        size: size ?? this.size,
+        color: color ?? this.color,
+        background: background ?? this.background,
+        outline: outline ?? this.outline,
+        bottom: bottom ?? this.bottom,
+        original: original ?? this.original,
+        step: step ?? this.step,
+        decoder: decoder ?? this.decoder,
+        autoNext: autoNext ?? this.autoNext,
+        fit: fit ?? this.fit,
+        bar: bar ?? this.bar,
+        barColor: barColor ?? this.barColor,
+        remaining: remaining ?? this.remaining,
+      );
+
+  factory PlayerPrefs.load(Store store) {
+    final j = jsonDecode(store.local('player') ?? '{}') as Map;
+    const d = PlayerPrefs();
+    double number(String k, double or) => (j[k] as num?)?.toDouble() ?? or;
+    return PlayerPrefs(
+      size: number('size', d.size),
+      color: j['color'] as int? ?? d.color,
+      background: number('bg', d.background),
+      outline: j['outline'] as bool? ?? d.outline,
+      bottom: number('bottom', d.bottom),
+      original: j['original'] as bool? ?? d.original,
+      step: j['step'] as int? ?? d.step,
+      decoder: Decoder.values.asNameMap()[j['decoder']] ?? d.decoder,
+      autoNext: j['next'] as bool? ?? d.autoNext,
+      fit: VideoFit.values.asNameMap()[j['fit']] ?? d.fit,
+      bar: BarEffect.values.asNameMap()[j['bar']] ?? d.bar,
+      barColor: j['barColor'] as int? ?? d.barColor,
+      remaining: j['remaining'] as bool? ?? d.remaining,
+    );
+  }
+
+  Future<void> save(Store store) => store.setLocal(
+      'player',
+      jsonEncode({
+        'size': size,
+        'color': color,
+        'bg': background,
+        'outline': outline,
+        'bottom': bottom,
+        'original': original,
+        'step': step,
+        'decoder': decoder.name,
+        'next': autoNext,
+        'fit': fit.name,
+        'bar': bar.name,
+        'barColor': barColor,
+        'remaining': remaining,
+      }));
+}

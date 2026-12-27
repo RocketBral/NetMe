@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:uuid/uuid.dart';
 
+import 'brands.dart';
 import 'covers.dart';
+import 'locks.dart';
 import 'models.dart';
 import 'store.dart';
 import 'tmdb.dart';
@@ -95,6 +98,7 @@ class Library extends ChangeNotifier {
 
   final Store store;
   final Covers covers;
+  late final locks = Locks(store);
   Map<String, Work>? _cache;
 
   @override
@@ -109,6 +113,82 @@ class Library extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Perfis ----
+
+  late String _profile = store.local('profile') ?? Profile.main;
+
+  List<Profile> get profiles => [
+        if (store.get('profile', Profile.main) == null)
+          const Profile(Profile.main, 'Perfil 1', 0),
+        for (final r in store.all('profile')) Profile.fromJson(r.id, r.data),
+      ]..sort((a, b) => a.id == Profile.main
+          ? -1
+          : b.id == Profile.main
+              ? 1
+              : a.name.compareTo(b.name));
+
+  /// Volta ao principal se o perfil em uso foi excluído em outro aparelho.
+  Profile get profile {
+    final all = profiles;
+    return all.where((p) => p.id == _profile).firstOrNull ?? all.first;
+  }
+
+  Future<void> useProfile(String id) async {
+    _profile = id;
+    revealHidden = false;
+    _cache = null;
+    await store.setLocal('profile', id);
+  }
+
+  Future<String> saveProfile(String? id, String name, int avatar, [int? color]) async {
+    final key = id ?? const Uuid().v4();
+    await store.put('profile', key, Profile(key, name, avatar, color).toJson());
+    return key;
+  }
+
+  Future<void> deleteProfile(String id) async {
+    if (id == Profile.main) return;
+    for (final kind in ['watch', 'rating', 'event', 'detect', 'entry']) {
+      await store.remove(
+          kind, [for (final r in store.all(kind)) if (ownerOf(r.id) == id) r.id]);
+    }
+    await store.remove('lock', [id, Locks.vault(id), 'prefs|$id']);
+    await store.remove('profile', [id]);
+    for (final k in ['progress', 'links']) {
+      await store.setLocal('$k:$id', null);
+    }
+    await _dropOrphans();
+  }
+
+  String _k(String id) => profile.id == Profile.main ? id : '${profile.id}|$id';
+
+  Iterable<Rec> _mine(String kind) {
+    final p = profile.id;
+    return store.all(kind).where((r) => ownerOf(r.id) == p);
+  }
+
+  // ---- Títulos ocultos ----
+
+  bool _reveal = false;
+
+  /// Ligado só quando a entrada no perfil foi pelo cadeado.
+  bool get revealHidden => _reveal;
+  set revealHidden(bool v) {
+    if (_reveal == v) return;
+    _reveal = v;
+    notifyListeners();
+  }
+
+  String get vaultId => Locks.vault(profile.id);
+  bool concealedId(String id) => switch (find(id)) {
+        final Work t => concealed(t),
+        _ => false,
+      };
+  bool concealed(Work t) => t.entry.hidden && !_reveal;
+
+  /// Há ocultos fora da tela agora.
+  bool get concealing => !_reveal && hiddenTitles.isNotEmpty;
+
   // ---- Leitura ----
 
   Map<String, Work> get _titles => _cache ??= _build();
@@ -116,41 +196,63 @@ class Library extends ChangeNotifier {
   Map<String, Work> _build() {
     final now = DateTime.now();
     final watches = <String, List<Watch>>{};
-    for (final r in store.all('watch')) {
+    for (final r in _mine('watch')) {
       final w = Watch.fromJson(r.id, r.data);
       watches.putIfAbsent(w.titleId, () => []).add(w);
     }
     final ratings = <String, Map<int, Rating>>{};
-    for (final r in store.all('rating')) {
+    for (final r in _mine('rating')) {
       final x = Rating.fromJson(r.data);
       ratings.putIfAbsent(x.titleId, () => {})[x.season] = x;
     }
-    return {
-      for (final r in store.all('entry'))
-        if (store.get('meta', r.id) case final Rec m)
-          r.id: Work(
-            Meta.fromJson(m.data),
-            Entry.fromJson(r.data),
-            ratings[r.id] ?? {},
-            (watches[r.id] ?? [])
-              ..sort((a, b) => (a.at ?? DateTime(1900)).compareTo(b.at ?? DateTime(1900))),
-            now,
-          ),
-    };
+    final out = <String, Work>{};
+    for (final r in _mine('entry')) {
+      final id = bareId(r.id);
+      final m = store.get('meta', id);
+      if (m == null) continue;
+      out[id] = Work(
+        Meta.fromJson(m.data),
+        Entry.fromJson(r.data),
+        ratings[id] ?? {},
+        (watches[id] ?? [])
+          ..sort((a, b) => (a.at ?? DateTime(1900)).compareTo(b.at ?? DateTime(1900))),
+        now,
+      );
+    }
+    return out;
   }
 
-  Iterable<Work> get titles => _titles.values;
+  /// Tudo do perfil, inclusive o que está oculto. Não use direto em telas.
+  Iterable<Work> get allTitles => _titles.values;
+
+  /// O que pode aparecer agora.
+  Iterable<Work> get titles => _titles.values.where((t) => !concealed(t));
+
+  /// Sem os ocultos, nem pelo cadeado. Para avisos, que aparecem fora do app.
+  Iterable<Work> get openTitles => _titles.values.where((t) => !t.entry.hidden);
+
+  Iterable<Work> get hiddenTitles => _titles.values.where((t) => t.entry.hidden);
+
+  Iterable<Work> get wishTitles => titles.where((t) => t.status == Status.querVer);
+
+  /// Inclui os ocultos. Em telas, use [see].
   Work? find(String id) => _titles[id];
 
+  /// Nulo também para um oculto no acesso normal: ele aparece como não salvo.
+  Work? see(String id) => switch (_titles[id]) {
+        final Work t when !concealed(t) => t,
+        _ => null,
+      };
+
   List<Detection> get pending => [
-        for (final r in store.all('detect')) Detection.fromJson(r.id, r.data),
+        for (final r in _mine('detect')) Detection.fromJson(r.id, r.data),
       ].where((d) => d.status == 'pendente').toList()
         ..sort((a, b) => b.start.compareTo(a.start));
 
   List<(Work, ProviderEvent)> get providerEvents => [
-        for (final r in store.all('event'))
+        for (final r in _mine('event'))
           if (find(r.data['title'] as String) case final Work t)
-            (t, ProviderEvent.fromJson(r.data)),
+            if (!concealed(t)) (t, ProviderEvent.fromJson(r.data)),
       ]..sort((a, b) => b.$2.at.compareTo(a.$2.at));
 
   // ---- TMDB ----
@@ -164,16 +266,36 @@ class Library extends ChangeNotifier {
     return Tmdb(tmdbKey);
   }
 
+  /// Obras reconhecidas pela internet que ainda não estão na biblioteca.
+  /// Entram nela quando você termina de assistir.
+  Map<String, Work> get foundWorks {
+    final now = DateTime.now();
+    return {
+      for (final j in jsonDecode(store.local('foundWorks') ?? '[]') as List)
+        if (Meta.fromJson(j as Map<String, dynamic>) case final Meta m
+            // O TMDB não permite guardar dados por mais de 6 meses.
+            when now.millisecondsSinceEpoch - m.fetchedAt < 180 * 24 * 3600 * 1000)
+          m.id: Work(m, const Entry(), const {}, const [], now),
+    };
+  }
+
+  Future<void> rememberFound(Meta meta) {
+    final all = foundWorks..remove(meta.id);
+    final keep = [for (final w in all.values) w.meta, meta];
+    return store.setLocal('foundWorks',
+        jsonEncode([for (final m in keep.skip(max(0, keep.length - 40))) m.toJson()]));
+  }
+
   // ---- Escrita ----
 
   /// Garante que o título está salvo, com detalhes e capa no aparelho.
   Future<void> ensure(Meta meta) async {
-    final has = store.get('entry', meta.id) != null;
+    final has = store.get('entry', _k(meta.id)) != null;
     if (!has || (store.get('meta', meta.id)?.data['at'] as int? ?? 0) < meta.fetchedAt) {
       await store.put('meta', meta.id, meta.toJson());
     }
     if (!has) {
-      await store.put('entry', meta.id,
+      await store.put('entry', _k(meta.id),
           Entry(addedAt: DateTime.now().millisecondsSinceEpoch).toJson());
     }
     // A capa pode chegar depois; não segura a marcação.
@@ -182,15 +304,24 @@ class Library extends ChangeNotifier {
 
   Future<void> edit(Meta meta, Entry Function(Entry) change) async {
     await ensure(meta);
-    final e = Entry.fromJson(store.get('entry', meta.id)!.data);
-    await store.put('entry', meta.id, change(e).toJson());
+    final e = Entry.fromJson(store.get('entry', _k(meta.id))!.data);
+    await store.put('entry', _k(meta.id), change(e).toJson());
   }
+
+  Future<void> hide(Iterable<Work> works, bool hidden) => store.putAll('entry', {
+        for (final w in works) _k(w.id): w.entry.copyWith(hidden: hidden).toJson(),
+      });
 
   Future<void> rate(Meta meta, Rating r) async {
     await ensure(meta);
+    if (concealedId(meta.id)) {
+      // A tela mostrou a avaliação em branco: completa a antiga, sem apagar.
+      if (r.isEmpty) return;
+      r = r.over(find(meta.id)!.ratings[r.season]);
+    }
     r.isEmpty
-        ? await store.remove('rating', [r.id])
-        : await store.put('rating', r.id, r.toJson());
+        ? await store.remove('rating', [_k(r.id)])
+        : await store.put('rating', _k(r.id), r.toJson());
   }
 
   /// Marca um ou mais episódios. Para filmes, use [(0, 0)].
@@ -199,7 +330,7 @@ class Library extends ChangeNotifier {
     await edit(meta, (e) => e.copyWith(wish: false, dropped: false));
     await store.putAll('watch', {
       for (final (s, e) in slots)
-        const Uuid().v4(): Watch('', meta.id, s, e, at, minutes ?? meta.minutesFor(s, e),
+        _k(const Uuid().v4()): Watch('', meta.id, s, e, at, minutes ?? meta.minutesFor(s, e),
                 service: service, auto: auto)
             .toJson(),
     });
@@ -212,14 +343,25 @@ class Library extends ChangeNotifier {
 
   Future<void> delete(Work t) async {
     await store.remove('watch', t.watches.map((w) => w.id));
-    await store.remove('rating', t.ratings.values.map((r) => r.id));
+    await store.remove('rating', t.ratings.values.map((r) => _k(r.id)));
     await store.remove('event', [
-      for (final r in store.all('event')) if (r.data['title'] == t.id) r.id,
+      for (final r in _mine('event')) if (r.data['title'] == t.id) r.id,
     ]);
-    await store.remove('entry', [t.id]);
-    await store.remove('meta', [t.id]);
-    await covers.remove(t.meta);
+    await store.remove('entry', [_k(t.id)]);
+    await _dropOrphans();
   }
+
+  /// Os dados públicos são de todos os perfis: saem quando ninguém mais usa.
+  Future<void> _dropOrphans() async {
+    final used = {for (final r in store.all('entry')) bareId(r.id)};
+    final gone = [for (final r in store.all('meta')) if (!used.contains(r.id)) r];
+    await store.remove('meta', gone.map((r) => r.id));
+    for (final r in gone) {
+      await covers.remove(Meta.fromJson(r.data));
+    }
+  }
+
+  Future<void> addDetection(Detection d) => store.put('detect', _k(d.id), d.toJson());
 
   Future<void> resolve(Detection d, String status) =>
       store.put('detect', d.id, {...d.toJson(), 'status': status});
@@ -230,19 +372,21 @@ class Library extends ChangeNotifier {
     await ensureCovers();
     if (tmdbKey.isEmpty) return;
     final now = DateTime.now();
-    bool stale(Work t) {
-      final age = now.difference(DateTime.fromMillisecondsSinceEpoch(t.meta.fetchedAt));
-      return force || age > Duration(hours: t.meta.isTv && !t.meta.ended ? 20 : 24 * 7);
+    bool stale(Meta m) {
+      final age = now.difference(DateTime.fromMillisecondsSinceEpoch(m.fetchedAt));
+      return force ||
+          m.logos == null || // salvo antes de existirem logos
+          age > Duration(hours: m.isTv && !m.ended ? 20 : 24 * 7);
     }
 
-    final due = titles.where(stale).toList()
-      ..sort((a, b) => a.meta.fetchedAt.compareTo(b.meta.fetchedAt));
-    for (final t in due.take(limit)) {
+    final due = _allMetas().where(stale).toList()
+      ..sort((a, b) => a.fetchedAt.compareTo(b.fetchedAt));
+    for (final old in due.take(limit)) {
       try {
-        final fresh = await tmdb.details(t.meta.isTv, t.meta.tmdbId);
-        if (find(t.id) == null) continue; // excluído enquanto buscava
-        await store.put('meta', t.id, fresh.toJson());
-        if (t.meta.fetchedAt > 0) await _recordChanges(t.meta, fresh, now);
+        final fresh = await tmdb.details(old.isTv, old.tmdbId);
+        if (store.get('meta', old.id) == null) continue; // excluído enquanto buscava
+        await store.put('meta', old.id, fresh.toJson());
+        if (old.fetchedAt > 0) await _recordChanges(old, fresh, now);
         await covers.ensure(fresh);
       } on ApiException {
         return; // sem rede ou limite: tenta na próxima
@@ -250,16 +394,31 @@ class Library extends ChangeNotifier {
     }
   }
 
-  Future<void> ensureCovers() => covers.ensureAll(titles.map((t) => t.meta));
+  /// De todos os perfis, uma vez cada.
+  List<Meta> _allMetas() => [
+        for (final id in {for (final r in store.all('entry')) bareId(r.id)})
+          if (store.get('meta', id) case final Rec m) Meta.fromJson(m.data),
+      ];
+
+  Future<void> ensureCovers() => covers.ensureAll(_allMetas());
 
   Future<void> _recordChanges(Meta old, Meta fresh, DateTime now) async {
     final day = now.toIso8601String().substring(0, 10);
     final events = <String, Map<String, dynamic>>{};
-    void add(String service, bool entered) =>
-        events['${old.id}:$service:${entered ? 'in' : 'out'}:$day'] =
+    final owners = [
+      for (final r in store.all('entry'))
+        if (bareId(r.id) == old.id) r.id.substring(0, r.id.length - old.id.length),
+    ];
+    void add(String service, bool entered) {
+      for (final owner in owners) {
+        events['$owner${old.id}:$service:${entered ? 'in' : 'out'}:$day'] =
             ProviderEvent(old.id, service, entered, now).toJson();
-    fresh.included.difference(old.included).forEach((s) => add(s, true));
-    old.included.difference(fresh.included).forEach((s) => add(s, false));
+      }
+    }
+
+    final was = includedBrands(old), current = includedBrands(fresh);
+    current.difference(was).forEach((s) => add(s, true));
+    was.difference(current).forEach((s) => add(s, false));
     if (events.isNotEmpty) await store.putAll('event', events);
   }
 

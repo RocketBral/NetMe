@@ -88,11 +88,11 @@ class Alerts {
   static Future<void> check(Library lib) async {
     if (lib.store.local('notify') == '0') return;
     final now = DateTime.now();
-    for (final a in seasonAlerts(lib.titles, now)) {
+    for (final a in seasonAlerts(lib.openTitles, now)) {
       await _once(lib, a.key, a.heading, a.body);
     }
     if (now.month == 12 && now.day >= 20) {
-      final seen = lib.titles.any((t) => t.watches.any((w) => w.at?.year == now.year));
+      final seen = lib.openTitles.any((t) => t.watches.any((w) => w.at?.year == now.year));
       if (seen) {
         await _once(lib, 'recap:${now.year}', 'Sua retrospectiva ${now.year} está pronta',
             'Veja como foi seu ano em Relatórios.');

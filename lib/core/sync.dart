@@ -236,24 +236,28 @@ class SyncService extends ChangeNotifier {
   // As capas vão em lotes, depois dos registros. Um aparelho com versão
   // antiga não informa as que tem, e então esta parte é pulada.
   List<String> _coverIds() => [
-        for (final r in store.all('entry'))
-          if (covers?.has(r.id) ?? false) r.id,
+        for (final id in imageIds(store))
+          if (covers?.has(id) ?? false) id,
       ];
 
-  Future<Map<String, Object>> _packCovers(Iterable<String> ids) async => {
-        for (final id in ids.take(_coverBatch))
-          if (store.get('entry', id) != null && (covers?.has(id) ?? false))
-            id: {
-              'at': (await covers!.file(id).lastModified()).millisecondsSinceEpoch,
-              'img': base64Encode(await covers!.file(id).readAsBytes()),
-            },
-      };
+  Future<Map<String, Object>> _packCovers(Iterable<String> ids) async {
+    final known = imageIds(store);
+    return {
+      for (final id in ids.take(_coverBatch))
+        if (known.contains(id) && (covers?.has(id) ?? false))
+          id: {
+            'at': (await covers!.file(id).lastModified()).millisecondsSinceEpoch,
+            'img': base64Encode(await covers!.file(id).readAsBytes()),
+          },
+    };
+  }
 
   Future<int> _saveCovers(Object? packed) async {
     var saved = 0;
+    final known = imageIds(store);
     for (final e in (packed as Map? ?? {}).entries) {
       final id = e.key as String;
-      if (covers == null || store.get('entry', id) == null || covers!.has(id)) continue;
+      if (covers == null || !known.contains(id) || covers!.has(id)) continue;
       final v = e.value as Map;
       await covers!.save(id, base64Decode(v['img'] as String),
           DateTime.fromMillisecondsSinceEpoch(v['at'] as int));
@@ -264,10 +268,7 @@ class SyncService extends ChangeNotifier {
 
   Future<int> _swapCovers(Envelope env, String host, int port, Set<String> theirs) async {
     final mine = _coverIds().toSet();
-    final get = [
-      for (final id in theirs.difference(mine))
-        if (store.get('entry', id) != null) id,
-    ];
+    final get = theirs.difference(mine).intersection(imageIds(store)).toList();
     final give = mine.difference(theirs).toList();
     var moved = 0;
     for (var i = 0; i < get.length; i += _coverBatch) {

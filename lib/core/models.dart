@@ -118,6 +118,7 @@ class Meta {
     this.ended = false,
     this.seasons = const [],
     this.providers = const {},
+    this.logos,
     this.providersLink,
     this.fetchedAt = 0,
   });
@@ -137,6 +138,8 @@ class Meta {
 
   /// Tipo de oferta (assinatura, grátis, aluguel, compra) -> serviços.
   final Map<String, List<String>> providers;
+  /// Serviço -> logo no TMDB. Nulo em dados salvos antes da versão 1.1.
+  final Map<String, String>? logos;
   final String? providersLink;
 
   /// Zero quando veio só de um resultado de busca, sem os detalhes.
@@ -177,6 +180,7 @@ class Meta {
           for (final e in (j['prov'] as Map? ?? {}).entries)
             e.key as String: (e.value as List).cast<String>(),
         },
+        logos: (j['logos'] as Map?)?.cast<String, String>(),
         providersLink: j['link'] as String?,
         fetchedAt: j['at'] as int? ?? 0,
       );
@@ -195,6 +199,7 @@ class Meta {
         'ended': ended,
         'seasons': [for (final s in seasons) s.toJson()],
         'prov': providers,
+        'logos': logos,
         'link': providersLink,
         'at': fetchedAt,
       };
@@ -206,6 +211,7 @@ class Entry {
     this.wish = false,
     this.owned = false,
     this.dropped = false,
+    this.hidden = false,
     this.category,
     this.note = '',
     this.addedAt = 0,
@@ -213,15 +219,20 @@ class Entry {
   final bool wish;
   final bool owned;
   final bool dropped;
+
+  /// Protegido por cadeado.
+  final bool hidden;
   final Category? category;
   final String note;
   final int addedAt;
 
-  Entry copyWith({bool? wish, bool? owned, bool? dropped, Category? category, String? note}) =>
+  Entry copyWith(
+          {bool? wish, bool? owned, bool? dropped, bool? hidden, Category? category, String? note}) =>
       Entry(
         wish: wish ?? this.wish,
         owned: owned ?? this.owned,
         dropped: dropped ?? this.dropped,
+        hidden: hidden ?? this.hidden,
         category: category ?? this.category,
         note: note ?? this.note,
         addedAt: addedAt,
@@ -231,6 +242,7 @@ class Entry {
         wish: j['wish'] == true,
         owned: j['owned'] == true,
         dropped: j['dropped'] == true,
+        hidden: j['hidden'] == true,
         category: Category.parse(j['cat']),
         note: j['note'] as String? ?? '',
         addedAt: j['added'] as int? ?? 0,
@@ -239,6 +251,7 @@ class Entry {
         'wish': wish,
         'owned': owned,
         'dropped': dropped,
+        'hidden': hidden,
         'cat': category?.name,
         'note': note,
         'added': addedAt,
@@ -259,6 +272,15 @@ class Rating {
   String get id => '$titleId:$season';
   bool get isEmpty => score == null && seal == null && markers.isEmpty && comment.isEmpty;
 
+  /// Esta avaliação, com o que ficou em branco vindo de [old].
+  Rating over(Rating? old) => old == null
+      ? this
+      : Rating(titleId, season,
+          score: score ?? old.score,
+          seal: seal ?? old.seal,
+          markers: {...old.markers, ...markers},
+          comment: comment.isEmpty ? old.comment : comment);
+
   factory Rating.fromJson(Map j) => Rating(
         j['title'] as String,
         j['season'] as int,
@@ -278,6 +300,24 @@ class Rating {
         'marks': [for (final m in markers) m.name],
         'comment': comment,
       };
+}
+
+/// Quem usa o app. Cada perfil tem a própria lista, notas e datas.
+class Profile {
+  const Profile(this.id, this.name, this.avatar, [this.color]);
+  final String id;
+  final String name;
+  final int avatar;
+
+  /// Cor ARGB. Sem escolha, vale a do próprio ícone.
+  final int? color;
+
+  /// Dono de tudo que já existia antes dos perfis.
+  static const main = 'main';
+
+  factory Profile.fromJson(String id, Map j) =>
+      Profile(id, j['name'] as String? ?? 'Perfil', j['avatar'] as int? ?? 0, j['color'] as int?);
+  Map<String, dynamic> toJson() => {'name': name, 'avatar': avatar, 'color': ?color};
 }
 
 /// Uma vez que você assistiu a um filme ou episódio.
@@ -391,6 +431,9 @@ String normalize(String s) {
       .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
       .trim();
 }
+
+/// Compara nomes sem depender de espaços: "Greys Anatomy" e "Grey's Anatomy".
+String nameKey(String s) => normalize(s).replaceAll(' ', '');
 
 String formatMinutes(int m) {
   if (m < 60) return '$m min';

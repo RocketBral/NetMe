@@ -36,6 +36,10 @@ class Rec {
       {'k': kind, 'i': id, 'u': updated, 'v': data, if (deleted) 'd': true};
 }
 
+/// Registros de outros perfis levam o perfil na frente: "perfil|id".
+String bareId(String id) => id.substring(id.lastIndexOf('|') + 1);
+String ownerOf(String id) => id.contains('|') ? id.substring(0, id.lastIndexOf('|')) : 'main';
+
 /// Banco local. Mantém tudo em memória e grava cada mudança no SQLite.
 class Store extends ChangeNotifier {
   Store._(this._db);
@@ -44,7 +48,7 @@ class Store extends ChangeNotifier {
   final Map<String, String> _local = {};
   int _maxStamp = 0;
 
-  static const kinds = {'meta', 'entry', 'rating', 'watch', 'detect', 'event'};
+  static const kinds = {'meta', 'entry', 'rating', 'watch', 'detect', 'event', 'profile', 'lock'};
 
   static Future<Store> open(String path) async {
     final factory = Platform.isAndroid ? sqf.databaseFactory : databaseFactoryFfi;
@@ -87,7 +91,8 @@ class Store extends ChangeNotifier {
 
   // Ajustes só deste aparelho. Nunca entram no arquivo exportado.
   String? local(String key) => _local[key];
-  Future<void> setLocal(String key, String? value) async {
+  /// Com [quiet], não redesenha as telas: para o que muda a toda hora.
+  Future<void> setLocal(String key, String? value, {bool quiet = false}) async {
     if (value == null) {
       _local.remove(key);
       await _db.delete('local', where: 'key = ?', whereArgs: [key]);
@@ -96,7 +101,7 @@ class Store extends ChangeNotifier {
       await _db.insert('local', {'key': key, 'value': value},
           conflictAlgorithm: ConflictAlgorithm.replace);
     }
-    notifyListeners();
+    if (!quiet) notifyListeners();
   }
 
   Iterable<Rec> all(String kind) => _recs.values.where((r) => r.kind == kind && !r.deleted);
@@ -135,7 +140,10 @@ class Store extends ChangeNotifier {
       _maxStamp = max(_maxStamp, r.updated);
     }
     notifyListeners();
-    final batch = _db.batch();
+    // Tudo numa chamada só. Com `commit`, a transação seria aberta e fechada em
+    // chamadas separadas, e no Android a checagem em segundo plano divide a
+    // linha do banco com a tela: uma esperaria a outra por minutos.
+    final batch = _db.batch()..execute('BEGIN IMMEDIATE');
     for (final r in recs) {
       batch.insert(
           'records',
@@ -148,6 +156,12 @@ class Store extends ChangeNotifier {
           },
           conflictAlgorithm: ConflictAlgorithm.replace);
     }
-    await batch.commit(noResult: true);
+    batch.execute('COMMIT');
+    try {
+      await batch.apply(noResult: true);
+    } on DatabaseException {
+      await _db.execute('ROLLBACK').catchError((_) {}); // se chegou a começar
+      rethrow;
+    }
   }
 }

@@ -166,7 +166,7 @@ class _Row extends StatelessWidget {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(vertical: 4),
       leading: Cover(meta, width: 40, radius: 6),
-      title: Text(meta.title),
+      title: saved == null ? Text(meta.title) : TitleText(saved),
       subtitle: Text([
         if (!original) meta.originalTitle,
         meta.category.label,
@@ -182,7 +182,8 @@ class _Row extends StatelessWidget {
                   onPressed: () => guard(context, () async {
                     if (saved != null) return lib.edit(meta, (e) => e.copyWith(wish: false));
                     final full = await lib.tmdb.details(meta.isTv, meta.tmdbId);
-                    await lib.edit(full, (e) => e.copyWith(wish: true));
+                    if (!context.mounted) return;
+                    await record(context, full, (lib) => lib.edit(full, (e) => e.copyWith(wish: true)));
                   }),
                 ),
       onTap: () => onPick != null ? onPick!(meta) : openDetail(context, meta),
