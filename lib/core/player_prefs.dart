@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'lang.dart';
 import 'store.dart';
 
 enum VideoFit {
@@ -11,8 +12,9 @@ enum VideoFit {
   largo('Forçar 16:9'),
   classico('Forçar 4:3');
 
-  const VideoFit(this.label);
-  final String label;
+  const VideoFit(this._label);
+  final String _label;
+  String get label => tr(_label);
 }
 
 /// Quem transforma o arquivo em imagem: o chip do aparelho ou o processador.
@@ -22,10 +24,12 @@ enum Decoder {
   hw('HW', 'HW', 'Pelo chip, com cópia. Tente se o HW+ falhar.', 'mediacodec-copy', 'd3d11va-copy'),
   sw('SW', 'SW', 'Pelo processador. Abre quase tudo, mas esquenta mais.', 'no', 'no');
 
-  const Decoder(this.short, this.label, this.about, this._android, this._windows);
+  const Decoder(this.short, this._label, this._about, this._android, this._windows);
   final String short;
-  final String label;
-  final String about;
+  final String _label;
+  final String _about;
+  String get label => tr(_label);
+  String get about => tr(_about);
   final String _android;
   final String _windows;
 
@@ -36,13 +40,15 @@ enum Decoder {
 /// Aparência da barra de reprodução.
 enum BarEffect {
   sabre('Sabre de luz'),
+  laser('Laser'),
   energia('Energia'),
   raio('Raio'),
   arcoIris('Arco-íris'),
   simples('Simples');
 
-  const BarEffect(this.label);
-  final String label;
+  const BarEffect(this._label);
+  final String _label;
+  String get label => tr(_label);
 }
 
 /// Ajustes do reprodutor, só deste aparelho.
@@ -54,6 +60,7 @@ class PlayerPrefs {
     this.outline = true,
     this.bottom = .06,
     this.original = false,
+    this.back = 10,
     this.step = 10,
     this.decoder = Decoder.auto,
     this.autoNext = true,
@@ -80,7 +87,8 @@ class PlayerPrefs {
   /// Mostra legendas ASS com as cores e posições do arquivo.
   final bool original;
 
-  /// Segundos de cada avanço ou volta.
+  /// Segundos de cada volta e de cada avanço.
+  final int back;
   final int step;
   final Decoder decoder;
   final bool autoNext;
@@ -91,13 +99,20 @@ class PlayerPrefs {
   /// À esquerda da barra, quanto falta no lugar de quanto já passou.
   final bool remaining;
 
+  /// Duas linhas cheias no painel do reprodutor.
   static const barColors = [
     (0xFFFF1A24, 'Vermelha'),
-    (0xFF2E8BFF, 'Azul'),
-    (0xFF2BE35A, 'Verde'),
-    (0xFFA64DFF, 'Roxa'),
-    (0xFFFFC21A, 'Amarela'),
+    (0xFFFF7A6B, 'Coral'),
     (0xFFFF7A1A, 'Laranja'),
+    (0xFFFFC21A, 'Amarela'),
+    (0xFFB4F51A, 'Verde-limão'),
+    (0xFF2BE35A, 'Verde'),
+    (0xFF1FE0A8, 'Turquesa'),
+    (0xFF1FDDFF, 'Ciano'),
+    (0xFF2E8BFF, 'Azul'),
+    (0xFF6259FF, 'Anil'),
+    (0xFFA64DFF, 'Roxa'),
+    (0xFFF03DFF, 'Magenta'),
     (0xFFFF4DB8, 'Rosa'),
     (0xFFE8F1FF, 'Branca'),
   ];
@@ -120,6 +135,7 @@ class PlayerPrefs {
           bool? outline,
           double? bottom,
           bool? original,
+          int? back,
           int? step,
           Decoder? decoder,
           bool? autoNext,
@@ -134,6 +150,7 @@ class PlayerPrefs {
         outline: outline ?? this.outline,
         bottom: bottom ?? this.bottom,
         original: original ?? this.original,
+        back: back ?? this.back,
         step: step ?? this.step,
         decoder: decoder ?? this.decoder,
         autoNext: autoNext ?? this.autoNext,
@@ -154,6 +171,8 @@ class PlayerPrefs {
       outline: j['outline'] as bool? ?? d.outline,
       bottom: number('bottom', d.bottom),
       original: j['original'] as bool? ?? d.original,
+      // Antes, um valor só servia para os dois lados.
+      back: j['back'] as int? ?? j['step'] as int? ?? d.back,
       step: j['step'] as int? ?? d.step,
       decoder: Decoder.values.asNameMap()[j['decoder']] ?? d.decoder,
       autoNext: j['next'] as bool? ?? d.autoNext,
@@ -173,6 +192,7 @@ class PlayerPrefs {
         'outline': outline,
         'bottom': bottom,
         'original': original,
+        'back': back,
         'step': step,
         'decoder': decoder.name,
         'next': autoNext,

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../core/lang.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/stats.dart';
@@ -19,8 +20,9 @@ enum RecapStyle {
   cosmos('Constelação'),
   album('Álbum de fotos');
 
-  const RecapStyle(this.label);
-  final String label;
+  const RecapStyle(this._label);
+  final String _label;
+  String get label => tr(_label);
   static RecapStyle of(int year) => values[(year - 2026) % 5];
 }
 
@@ -34,8 +36,6 @@ class Beat {
   final List<(String, String)> rows;
 }
 
-const _weekdays = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
-
 List<Beat> recapBeats(int year, Stats s) {
   if (s.isEmpty) return const [];
   final top = s.byTime.first;
@@ -45,41 +45,49 @@ List<Beat> recapBeats(int year, Stats s) {
   final busiest = s.weekdays.indexOf(s.weekdays.reduce(max));
   final (bigDay, bigMinutes) = s.biggestDay!;
   final cat = s.byCategory.entries.reduce((a, b) => b.value > a.value ? b : a);
-  String plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+  final movies = s.movies == 1 ? tr('1 filme') : tr('{0} filmes', [s.movies]);
+  final episodes = s.episodes == 1 ? tr('1 episódio') : tr('{0} episódios', [s.episodes]);
   return [
-    Beat('Retrospectiva', '$year', 'Tudo que você assistiu, em poucos minutos.'),
+    Beat(tr('Retrospectiva'), '$year', tr('Tudo que você assistiu, em poucos minutos.')),
     Beat(
-        'Tempo de tela',
+        tr('Tempo de tela'),
         formatMinutes(s.minutes),
-        '${plural(s.movies, 'filme', 'filmes')} e ${plural(s.episodes, 'episódio', 'episódios')}.'
-            '${days >= 1 ? ' São ${days.toStringAsFixed(1).replaceAll('.', ',')} dias inteiros.' : ''}'),
-    Beat('Dono do seu ano', top.title.meta.title, '${formatMinutes(top.minutes)} só nesse título.',
+        [
+          tr('{0} e {1}.', [movies, episodes]),
+          if (days >= 1) tr('São {0} dias inteiros.', [formatDecimal(days, 1)]),
+        ].join(' ')),
+    Beat(tr('Dono do seu ano'), top.title.meta.title, tr('{0} só nesse título.', [formatMinutes(top.minutes)]),
         works: [top.title]),
     if (s.byTime.length > 1)
-      Beat('Mais tempo com você', 'Top ${min(5, s.byTime.length)}', '',
+      Beat(tr('Mais tempo com você'), tr('Top {0}', [min(5, s.byTime.length)]), '',
           rows: [for (final x in s.byTime.take(5)) (x.title.meta.title, formatMinutes(x.minutes))]),
     if (fav.isNotEmpty)
       Beat(
-          'Seu favorito',
+          tr('Seu favorito'),
           fav.first.title.meta.title,
           [
-            if (fav.first.score != null) 'Nota ${fav.first.score!.round()}',
+            if (fav.first.score != null) tr('Nota {0}', [fav.first.score!.round()]),
             ?fav.first.bestSeal?.label,
           ].join(', '),
           works: [for (final x in fav.take(3)) x.title]),
     if (rep.isNotEmpty)
-      Beat('Valeu repetir', rep.first.title.meta.title,
-          'Você voltou ${plural(rep.first.rewatches, 'vez', 'vezes')}.',
+      Beat(tr('Valeu repetir'), rep.first.title.meta.title,
+          rep.first.rewatches == 1
+              ? tr('Você voltou 1 vez.')
+              : tr('Você voltou {0} vezes.', [rep.first.rewatches]),
           works: [rep.first.title]),
-    Beat('Seu jeito de assistir', toBeginningOfSentenceCase(_weekdays[busiest], 'pt_BR'),
-        'É o seu dia de sofá.',
+    Beat(tr('Seu jeito de assistir'), 
+        // 1º de janeiro de 2024 foi uma segunda-feira.
+        toBeginningOfSentenceCase(
+            dateIn('EEEE').format(DateTime(2024, 1, 1 + busiest)), Lang.now.locale),
+        tr('É o seu dia de sofá.'),
         rows: [
-          ('Maior maratona', '${DateFormat("d 'de' MMM", 'pt_BR').format(bigDay)}, ${formatMinutes(bigMinutes)}'),
-          ('Maior sequência', plural(s.longestStreak, 'dia', 'dias')),
-          ('Categoria do ano', cat.key.label),
-          ('Títulos diferentes', '${s.byTime.length}'),
+          (tr('Maior maratona'), '${dayFormat.format(bigDay)}, ${formatMinutes(bigMinutes)}'),
+          (tr('Maior sequência'), s.longestStreak == 1 ? tr('1 dia') : tr('{0} dias', [s.longestStreak])),
+          (tr('Categoria do ano'), cat.key.label),
+          (tr('Títulos diferentes'), '${s.byTime.length}'),
         ]),
-    Beat('Fim', 'Até ${year + 1}', 'Que venham boas histórias.',
+    Beat(tr('Fim'), tr('Até {0}', [year + 1]), tr('Que venham boas histórias.'),
         works: [for (final x in s.byTime.take(3)) x.title]),
   ];
 }
@@ -114,8 +122,8 @@ class _RecapPageState extends State<RecapPage> {
     if (beats.isEmpty) {
       return Scaffold(
           appBar: AppBar(),
-          body: EmptyState(Icons.auto_awesome, 'Sem registros em ${widget.year}',
-              'A retrospectiva usa só o que tem data.'));
+          body: EmptyState(Icons.auto_awesome, tr('Sem registros em {0}', [widget.year]),
+              tr('A retrospectiva usa só o que tem data.')));
     }
     final light = style == RecapStyle.jornal || style == RecapStyle.album;
     final ink = light ? Colors.black87 : Colors.white;
@@ -151,7 +159,7 @@ class _RecapPageState extends State<RecapPage> {
                                 color: ink.withValues(alpha: k <= _i ? .9 : .25)),
                           ),
                         IconButton(
-                            tooltip: 'Fechar',
+                            tooltip: tr('Fechar'),
                             color: ink,
                             icon: const Icon(Icons.close),
                             onPressed: () => Navigator.pop(context)),
@@ -302,8 +310,8 @@ class _Cinema extends StatelessWidget {
                 ]),
                 const SizedBox(height: 12),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text('Sala $year', style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text('Poltrona ${String.fromCharCode(65 + i)}${i + 1}'),
+                  Text(tr('Sala {0}', [year]), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(tr('Poltrona {0}{1}', [String.fromCharCode(65 + i), i + 1])),
                 ]),
               ]),
             ),
@@ -435,8 +443,8 @@ class _Newspaper extends StatelessWidget {
                 style: TextStyle(fontSize: 42, fontWeight: FontWeight.w700, height: 1.1)),
             _rule,
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('Edição de $year', style: const TextStyle(fontSize: 13)),
-              Text('Página ${i + 1}', style: const TextStyle(fontSize: 13)),
+              Text(tr('Edição de {0}', [year]), style: const TextStyle(fontSize: 13)),
+              Text(tr('Página {0}', [i + 1]), style: const TextStyle(fontSize: 13)),
             ]),
             _rule,
             const SizedBox(height: 14),

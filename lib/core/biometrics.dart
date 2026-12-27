@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 
+import 'lang.dart';
+
 /// Digital ou rosto no Android; Windows Hello no PC.
 class Biometrics {
   static final _auth = LocalAuthentication();
-  static String get name => Platform.isWindows ? 'Windows Hello' : 'biometria';
+  static String get name => Platform.isWindows ? 'Windows Hello' : tr('biometria');
 
   static Future<bool> available() async {
     try {
@@ -24,9 +26,9 @@ class Biometrics {
         localizedReason: reason,
         // No Android, o PIN do aparelho não pode servir de atalho.
         biometricOnly: Platform.isAndroid,
-        authMessages: const [
+        authMessages: [
           AndroidAuthMessages(
-              signInTitle: 'NetMe', signInHint: '', cancelButton: 'Usar PIN ou senha'),
+              signInTitle: 'NetMe', signInHint: '', cancelButton: tr('Usar PIN ou senha')),
         ],
       );
     } on Exception {

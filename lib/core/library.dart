@@ -6,20 +6,22 @@ import 'package:uuid/uuid.dart';
 
 import 'brands.dart';
 import 'covers.dart';
+import 'lang.dart';
 import 'locks.dart';
 import 'models.dart';
 import 'store.dart';
 import 'tmdb.dart';
 
 enum Status {
-  querVer('Quero ver'),
+  querVer('Minha Lista'),
   assistindo('Assistindo'),
   visto('Visto'),
   abandonado('Abandonado'),
   colecao('Na coleção');
 
-  const Status(this.label);
-  final String label;
+  const Status(this._label);
+  final String _label;
+  String get label => tr(_label);
 }
 
 /// Um título com tudo que se sabe dele, já calculado.
@@ -62,6 +64,17 @@ class Work {
   int timesSeen(int season, int ep) => seen(season, ep).length;
   bool get finished => airedCount > 0 && watchedCount == airedCount;
 
+  /// O app detectou este filme (0, 0) ou episódio sozinho.
+  bool autoSeen(int season, int ep) => seen(season, ep).any((w) => w.auto);
+
+  /// Detectou a obra toda, do primeiro ao último episódio.
+  bool get allAuto =>
+      finished &&
+      (meta.isTv
+          ? watches.where((w) => w.season > 0).map((w) => (w.season, w.episode)).toSet().every(
+              (x) => autoSeen(x.$1, x.$2))
+          : watches.any((w) => w.auto));
+
   Status get status {
     if (entry.dropped) return Status.abandonado;
     if (watches.isNotEmpty) return finished ? Status.visto : Status.assistindo;
@@ -93,7 +106,9 @@ class Work {
 class Library extends ChangeNotifier {
   Library(this.store, this.covers) {
     store.addListener(_changed);
-    covers.addListener(notifyListeners);
+    covers
+      ..addListener(notifyListeners)
+      ..keep = () => store.local('keepCovers') != '0';
   }
 
   final Store store;
@@ -119,7 +134,7 @@ class Library extends ChangeNotifier {
 
   List<Profile> get profiles => [
         if (store.get('profile', Profile.main) == null)
-          const Profile(Profile.main, 'Perfil 1', 0),
+          Profile(Profile.main, tr('Perfil 1'), 0),
         for (final r in store.all('profile')) Profile.fromJson(r.id, r.data),
       ]..sort((a, b) => a.id == Profile.main
           ? -1
@@ -146,6 +161,14 @@ class Library extends ChangeNotifier {
     return key;
   }
 
+  /// Zera o app neste aparelho.
+  Future<void> wipe() async {
+    _profile = Profile.main;
+    _reveal = false;
+    await store.wipe();
+    await covers.clear();
+  }
+
   Future<void> deleteProfile(String id) async {
     if (id == Profile.main) return;
     for (final kind in ['watch', 'rating', 'event', 'detect', 'entry']) {
@@ -154,7 +177,7 @@ class Library extends ChangeNotifier {
     }
     await store.remove('lock', [id, Locks.vault(id), 'prefs|$id']);
     await store.remove('profile', [id]);
-    for (final k in ['progress', 'links']) {
+    for (final k in ['progress', 'links', 'startTab']) {
       await store.setLocal('$k:$id', null);
     }
     await _dropOrphans();
@@ -261,7 +284,7 @@ class Library extends ChangeNotifier {
   String get catalogKey => store.local('catalogKey') ?? '';
   Tmdb get tmdb {
     if (tmdbKey.isEmpty) {
-      throw const ApiException('Cadastre sua chave gratuita do TMDB em Ajustes para buscar títulos.');
+      throw ApiException(tr('Cadastre sua chave gratuita do TMDB em Ajustes para buscar títulos.'));
     }
     return Tmdb(tmdbKey);
   }

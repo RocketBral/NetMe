@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'lang.dart';
+
 /// Selos em ordem, do melhor para o pior. O índice é a posição na escala.
 enum Seal {
   vida('Favoritei pra vida', 'Acima da média, impacto profundo.', Color(0xFFE0245E)),
@@ -9,9 +11,11 @@ enum Seal {
   ok('Só ok', 'Não fede nem cheira.', Color(0xFF4AA3E8)),
   ruim('Ruim', 'Perda de tempo.', Color(0xFF5FA046));
 
-  const Seal(this.label, this.description, this.color);
-  final String label;
-  final String description;
+  const Seal(this._label, this._description, this.color);
+  final String _label;
+  final String _description;
+  String get label => tr(_label);
+  String get description => tr(_description);
   final Color color;
 
   static Seal? parse(Object? name) =>
@@ -23,8 +27,9 @@ enum Marker {
   decepcionante('Decepcionante', Icons.heart_broken),
   chato('Chato demais', Icons.bedtime);
 
-  const Marker(this.label, this.icon);
-  final String label;
+  const Marker(this._label, this.icon);
+  final String _label;
+  String get label => tr(_label);
   final IconData icon;
 }
 
@@ -36,9 +41,11 @@ enum Category {
   animacao('Animação', 'Animações', Icons.auto_awesome_outlined),
   outro('Outro', 'Outros', Icons.category_outlined);
 
-  const Category(this.label, this.plural, this.icon);
-  final String label;
-  final String plural;
+  const Category(this._label, this._plural, this.icon);
+  final String _label;
+  final String _plural;
+  String get label => tr(_label);
+  String get plural => tr(_plural);
   final IconData icon;
 
   static Category? parse(Object? name) =>
@@ -316,7 +323,7 @@ class Profile {
   static const main = 'main';
 
   factory Profile.fromJson(String id, Map j) =>
-      Profile(id, j['name'] as String? ?? 'Perfil', j['avatar'] as int? ?? 0, j['color'] as int?);
+      Profile(id, j['name'] as String? ?? tr('Perfil'), j['avatar'] as int? ?? 0, j['color'] as int?);
   Map<String, dynamic> toJson() => {'name': name, 'avatar': avatar, 'color': ?color};
 }
 

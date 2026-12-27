@@ -89,6 +89,22 @@ class Store extends ChangeNotifier {
 
   Future<void> close() => _db.close();
 
+  /// Tamanho do banco, em bytes.
+  int get size => [
+        for (final end in ['', '-wal', '-shm', '-journal']) File('${_db.path}$end'),
+      ].fold(0, (n, f) => n + (f.existsSync() ? f.lengthSync() : 0));
+
+  /// Volta ao começo, como recém-instalado. Não avisa os outros aparelhos:
+  /// neles tudo continua como estava.
+  Future<void> wipe() async {
+    await _db.delete('records');
+    await _db.delete('local');
+    await _db.execute('VACUUM');
+    _recs.clear();
+    _local.clear();
+    await setLocal('deviceId', const Uuid().v4());
+  }
+
   // Ajustes só deste aparelho. Nunca entram no arquivo exportado.
   String? local(String key) => _local[key];
   /// Com [quiet], não redesenha as telas: para o que muda a toda hora.

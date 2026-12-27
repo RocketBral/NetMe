@@ -7,12 +7,14 @@ Projeto pessoal e sem fins comerciais.
 - Nota de 0 a 100 e selo por temporada, com a média e o pior selo na página inicial
 - Busca em português ou no idioma original, com capas, episódios e duração
 - Início em blocos, como nos streamings, com filtro por categoria
-- Lista de desejos, datas, repetições e acervo pessoal
+- Minha Lista, datas, repetições e acervo pessoal
 - Perfis com PIN, senha ou biometria
 - Títulos ocultos, que só aparecem para quem segura o perfil e arrasta até o cadeado
 - Relatórios semanais, mensais e anuais, com retrospectiva em 5 estilos
 - Sincronização cifrada na rede local, sem servidor
-- Detecção opcional do que está tocando no aparelho
+- Detecção opcional do que está tocando no aparelho, com o selo AUTO no que ela registrou
+- Em português, inglês e espanhol, com a tela inicial que você escolher
+- Capas guardadas no aparelho ou só pela internet, com o espaço usado à vista em **Ajustes > Armazenamento**
 - Reprodutor de vídeo para seus arquivos, ligado aos registros
 
 ## Instalar
@@ -20,6 +22,8 @@ Projeto pessoal e sem fins comerciais.
 No Android, baixe o APK em [Releases](https://github.com/RocketBral/NetMe/releases). Ele serve para aparelhos de 64 bits (arm64).
 
 No Windows, compile com os comandos da seção "Desenvolver". Os arquivos saem em `build/windows/x64/runner/Release` e `build/app/outputs/flutter-apk`.
+
+Para ter um instalador, com atalho no menu Iniciar, use o [Inno Setup 6](https://jrsoftware.org/isinfo.php) depois de compilar: `ISCC windows\installer\netme.iss /DVersion=1.6.0`. Ele sai em `dist`.
 
 ## Primeiro uso
 
@@ -33,11 +37,13 @@ A aba **Vídeos** procura os vídeos do aparelho. No Windows, começa pelas past
 
 - Abre os formatos comuns (MKV, MP4, AVI, MOV, TS, WMV, FLV, RMVB) e legendas SRT, ASS, SMI, VTT, SUB e PGS
 - Legendas da mesma pasta com o mesmo título entram sozinhas, também em codificações antigas
-- Escolha de áudio e legenda, com cor, tamanho, fundo, atraso e velocidade da legenda
+- Escolha de áudio e legenda, com sincronia, velocidade, cor, tamanho e fundo da legenda
 - Decodificador automático, HW+, HW ou SW
 - No Windows: clique pausa, clique duplo ou F abre em tela cheia, a roda do mouse muda o volume. Os outros atalhos estão nos 3 pontinhos.
 - Gestos no Android: deslize para os lados para avançar ou voltar vendo os quadros, no lado esquerdo para o brilho e no direito para o volume; toque duas vezes para pular alguns segundos
-- Barra de reprodução com efeitos, como sabre de luz, nos 3 pontinhos
+- Barra de reprodução com efeitos, como sabre de luz e laser, nos 3 pontinhos
+- Tempos separados para voltar e para avançar
+- Renomear, apagar e ver os detalhes de cada vídeo. No Windows, o apagado vai para a Lixeira
 - O nome do arquivo liga o vídeo ao título. Se ele não está na biblioteca e há chave do TMDB, o app procura lá, enviando só o nome lido de arquivos com jeito de filme ou episódio. O botão do disco mostra a obra e deixa trocar. Ao passar de 90%, com pelo menos metade assistida, o app marca como visto
 
 ## Como funciona
@@ -56,6 +62,7 @@ A aba **Vídeos** procura os vídeos do aparelho. No Windows, começa pelas past
 
 - Cada dado é um registro com horário de edição. Ao sincronizar ou importar, vale o mais recente.
 - A sincronização é direta entre os aparelhos, cifrada com uma chave derivada do usuário e da senha.
+- Os textos são escritos em português, dentro de `tr('...')`. O inglês e o espanhol ficam em `lib/core/words.dart`, e um teste acusa o que faltar.
 - Os dados do TMDB se renovam sozinhos antes de 6 meses, como os termos exigem. Os termos também proíbem uso com IA.
 
 ## Desenvolver

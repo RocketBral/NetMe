@@ -57,7 +57,23 @@ void main() {
     expect(step, -1);
     await tester.tap(find.byIcon(Icons.restart_alt));
     expect(reset, isTrue);
-    expect(find.byType(OutlinedButton), findsNWidgets(4));
+    expect(find.byType(Pill), findsNWidgets(4));
+    // Sem ajuste, não há o que reiniciar.
+    reset = false;
+    await pump(tester, nudger(false));
+    await tester.tap(find.byIcon(Icons.restart_alt));
+    expect(reset, isFalse);
+  });
+
+  testWidgets('voltar e avançar são escolhidos separados', (tester) async {
+    var prefs = const PlayerPrefs();
+    await pump(tester,
+        StatefulBuilder(builder: (_, set) => StepPanel(prefs, (p) => set(() => prefs = p))));
+    await tester.tap(find.bySemanticsLabel('Voltar 5 segundos'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Avançar 30 segundos'));
+    await tester.pump();
+    expect((prefs.back, prefs.step), (5, 30));
   });
 
   testWidgets('trilhas em duas colunas, com o arquivo em primeiro', (tester) async {
@@ -96,7 +112,6 @@ void main() {
               at: const Duration(minutes: 10),
               total: const Duration(minutes: 40),
               prefs: PlayerPrefs(bar: effect, remaining: true),
-              playing: true,
               onStart: () {},
               onMove: moves.add,
               onEnd: () => ends++,

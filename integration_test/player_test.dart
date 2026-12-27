@@ -390,7 +390,7 @@ void main() {
       final back = s.player.state.position.inSeconds;
       debugPrint('PULOS arrastar=$slid frente=$ahead volta=$back passo=${s.prefs.step}');
       expect(ahead - slid, closeTo(s.prefs.step, 1));
-      expect(ahead - back, closeTo(s.prefs.step, 1));
+      expect(ahead - back, closeTo(s.prefs.back, 1));
 
       // Trava: os gestos param até destravar.
       if (find.byTooltip('Travar a tela').evaluate().isEmpty) {
@@ -550,9 +550,9 @@ void main() {
       await settle();
       expect(s.subtitleDelay, 0);
       await s.chooseSubtitle(null);
-      await tester.ensureVisible(find.text('Fundo'));
+      await tester.ensureVisible(find.text('Cor da letra'));
       await settle();
-      debugPrint('FUNDO ${tester.getRect(find.text('Fundo'))} de ${tester.getRect(find.byType(SubtitlePanel))}');
+      debugPrint('COR ${tester.getRect(find.text('Cor da letra'))}');
       await tester.tap(find.bySemanticsLabel('Amarela').first);
       await settle();
       expect(subtitle(), startsWith('A legenda vai aparecer assim'));
@@ -563,9 +563,13 @@ void main() {
       await tester.tap(find.text('Avanço'));
       await settle();
       await shot('39-avanco');
-      await tester.tap(find.text('25 s'));
+      // Em cima ficam os tempos de voltar; embaixo, os de avançar.
+      await tester.tap(find.text('10 s').first);
+      await tester.ensureVisible(find.text('25 s').last);
       await settle();
-      expect(s.prefs.step, 25);
+      await tester.tap(find.text('25 s').last);
+      await settle();
+      expect((s.prefs.back, s.prefs.step), (10, 25));
       await tester.tap(find.byTooltip('Voltar').last);
       await settle();
       await tester.tap(find.text('Efeito da barra'));

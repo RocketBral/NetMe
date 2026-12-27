@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart' show compute;
 
+import 'lang.dart';
 import 'store.dart';
 import 'sync.dart';
 
@@ -64,7 +65,7 @@ class Locks {
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now < saved[1]) {
       final s = ((saved[1] - now) / 1000).ceil();
-      throw LockException('Muitas tentativas. Espere ${s < 60 ? '$s s' : '${(s / 60).ceil()} min'}.');
+      throw LockException(tr('Muitas tentativas. Espere {0}.', [s < 60 ? '$s s' : '${(s / 60).ceil()} min']));
     }
     if (await _matches(l, secret)) {
       await store.setLocal('tries:$id', null);
@@ -82,11 +83,11 @@ class Locks {
     final other = get(isVault ? id.substring(7) : vault(id));
     if (other != null && await _matches(other, secret)) {
       throw LockException(isVault
-          ? 'Use um PIN ou senha diferente do seu perfil.'
-          : 'Use algo diferente do cadeado dos títulos ocultos.');
+          ? tr('Use um PIN ou senha diferente do seu perfil.')
+          : tr('Use algo diferente do cadeado dos títulos ocultos.'));
     }
     if (isVault && await isAccountPassword(secret)) {
-      throw const LockException('Use algo diferente da senha da conta de sincronização.');
+      throw LockException(tr('Use algo diferente da senha da conta de sincronização.'));
     }
     final rnd = Random.secure();
     final salt = base64Encode(List.generate(16, (_) => rnd.nextInt(256)));

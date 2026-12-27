@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/biometrics.dart';
+import '../core/lang.dart';
 import '../core/library.dart';
 import '../core/locks.dart';
 import '../core/models.dart';
 import 'common.dart';
+import 'segments.dart';
 
 /// Pede biometria (se ligada neste aparelho) e, sem ela, o PIN ou a senha.
 Future<bool> unlock(BuildContext context, String id, String reason) async {
@@ -23,9 +25,9 @@ Future<bool> unlock(BuildContext context, String id, String reason) async {
 Future<bool> unlockVault(BuildContext context, Profile p) async {
   final id = Locks.vault(p.id);
   if (context.read<Library>().locks.get(id) != null) {
-    return unlock(context, id, 'Entrar pelo cadeado');
+    return unlock(context, id, tr('Entrar pelo cadeado'));
   }
-  return await unlock(context, p.id, 'Entrar em ${p.name}') &&
+  return await unlock(context, p.id, tr('Entrar em {0}', [p.name])) &&
       context.mounted &&
       await setLock(context, id);
 }
@@ -78,7 +80,7 @@ class _UnlockDialogState extends State<_UnlockDialog> {
       }
       if (!mounted) return;
       if (ok) return Navigator.pop(context, true);
-      _error = _forgot || !_pin ? 'Senha incorreta.' : 'PIN incorreto.';
+      _error = _forgot || !_pin ? tr('Senha incorreta.') : tr('PIN incorreto.');
     } on LockException catch (e) {
       _error = e.message;
     }
@@ -98,9 +100,9 @@ class _UnlockDialogState extends State<_UnlockDialog> {
       title: Text(widget.reason),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         if (_forgot)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(bottom: 12),
-            child: Text('Digite a senha da conta de sincronização. O bloqueio deste perfil será removido.'),
+            child: Text(tr('Digite a senha da conta de sincronização. O bloqueio deste perfil será removido.')),
           ),
         TextField(
           key: ValueKey(_forgot),
@@ -112,7 +114,7 @@ class _UnlockDialogState extends State<_UnlockDialog> {
           inputFormatters: [if (digits) FilteringTextInputFormatter.digitsOnly],
           onSubmitted: (_) => _submit(),
           decoration: InputDecoration(
-              labelText: _forgot ? 'Senha da conta' : _pin ? 'PIN' : 'Senha',
+              labelText: _forgot ? tr('Senha da conta') : _pin ? 'PIN' : tr('Senha'),
               errorText: _error,
               errorMaxLines: 2,
               border: const OutlineInputBorder(),
@@ -127,10 +129,10 @@ class _UnlockDialogState extends State<_UnlockDialog> {
                     _error = null;
                     _text.clear();
                   }),
-              child: Text(_pin ? 'Esqueci o PIN' : 'Esqueci a senha')),
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+              child: Text(_pin ? tr('Esqueci o PIN') : tr('Esqueci a senha'))),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancelar'))),
         FilledButton(
-            onPressed: _busy ? null : _submit, child: Text(_busy ? 'Conferindo...' : 'Entrar')),
+            onPressed: _busy ? null : _submit, child: Text(_busy ? tr('Conferindo...') : tr('Entrar'))),
       ],
     );
   }
@@ -172,11 +174,11 @@ class _SetLockDialogState extends State<_SetLockDialog> {
   Future<void> _save() async {
     final v = _first.text;
     final problem = _pin && !RegExp(r'^\d{4,6}$').hasMatch(v)
-        ? 'O PIN precisa ter de 4 a 6 números.'
+        ? tr('O PIN precisa ter de 4 a 6 números.')
         : !_pin && v.length < 4
-            ? 'A senha precisa ter pelo menos 4 caracteres.'
+            ? tr('A senha precisa ter pelo menos 4 caracteres.')
             : v != _second.text
-                ? 'Os dois campos não são iguais.'
+                ? tr('Os dois campos não são iguais.')
                 : null;
     if (problem != null) return setState(() => _error = problem);
     setState(() => _busy = true);
@@ -221,39 +223,32 @@ class _SetLockDialogState extends State<_SetLockDialog> {
   Widget build(BuildContext context) {
     final noAccount = _lib.store.local('user') == null;
     return AlertDialog(
-      title: Text(_vault ? 'Cadeado dos títulos ocultos' : 'Bloquear perfil'),
+      title: Text(_vault ? tr('Cadeado dos títulos ocultos') : tr('Bloquear perfil')),
       scrollable: true,
       content: SizedBox(
         width: 360,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(_vault
-              ? 'Use um PIN ou senha diferente do perfil e da conta. Se você esquecer, não há como recuperar.'
+              ? tr('Use um PIN ou senha diferente do perfil e da conta. Se você esquecer, não há como recuperar.')
               : noAccount
-                  ? 'Sem conta de sincronização, não há como recuperar se você esquecer.'
-                  : 'Se esquecer, a senha da conta de sincronização remove este bloqueio.'),
+                  ? tr('Sem conta de sincronização, não há como recuperar se você esquecer.')
+                  : tr('Se esquecer, a senha da conta de sincronização remove este bloqueio.')),
           Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: SegmentedButton<bool>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: true, label: Text('PIN')),
-                  ButtonSegment(value: false, label: Text('Senha')),
-                ],
-                selected: {_pin},
-                onSelectionChanged: (v) => setState(() {
-                  _pin = v.first;
-                  _error = null;
-                  _first.clear();
-                  _second.clear();
-                }),
-              ),
+              child: Segments([Segment(true, 'PIN'), Segment(false, tr('Senha'))], _pin,
+                  (v) => setState(() {
+                        _pin = v;
+                        _error = null;
+                        _first.clear();
+                        _second.clear();
+                      })),
             ),
-          _field(_first, _pin ? 'PIN de 4 a 6 números' : 'Senha'),
-          _field(_second, 'Repita', last: true),
+          _field(_first, _pin ? tr('PIN de 4 a 6 números') : tr('Senha')),
+          _field(_second, tr('Repita'), last: true),
           if (_hasBio)
             SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text('Aceitar ${Biometrics.name} neste aparelho'),
+                title: Text(tr('Aceitar {0} neste aparelho', [Biometrics.name])),
                 value: _bio,
                 onChanged: (v) => setState(() => _bio = v)),
         ]),
@@ -261,8 +256,8 @@ class _SetLockDialogState extends State<_SetLockDialog> {
       actions: [
         TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context, false),
-            child: const Text('Cancelar')),
-        FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Salvando...' : 'Salvar')),
+            child: Text(tr('Cancelar'))),
+        FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? tr('Salvando...') : tr('Salvar'))),
       ],
     );
   }
@@ -280,7 +275,7 @@ class BioSwitch extends StatelessWidget {
       builder: (_, s) => s.data != true || locks.get(id) == null
           ? const SizedBox.shrink()
           : SwitchListTile(
-              title: Text('Aceitar ${Biometrics.name} neste aparelho'),
+              title: Text(tr('Aceitar {0} neste aparelho', [Biometrics.name])),
               value: locks.bio(id),
               onChanged: (v) => guard(context, () => locks.setBio(id, v))),
     );

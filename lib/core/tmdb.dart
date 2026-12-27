@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'lang.dart';
 import 'models.dart';
 
 class ApiException implements Exception {
@@ -20,23 +21,23 @@ Future<Map<String, dynamic>> getJson(http.Client client, Uri uri, Map<String, St
   try {
     r = await client.get(uri, headers: headers).timeout(const Duration(seconds: 15));
   } on TimeoutException {
-    throw ApiException('O $service demorou demais para responder.');
+    throw ApiException(tr('O {0} demorou demais para responder.', [service]));
   } on SocketException {
-    throw const ApiException('Sem conexão com a internet.');
+    throw ApiException(tr('Sem conexão com a internet.'));
   } on http.ClientException {
-    throw const ApiException('Sem conexão com a internet.');
+    throw ApiException(tr('Sem conexão com a internet.'));
   }
   switch (r.statusCode) {
     case 200:
       return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
     case 401 || 403:
-      throw ApiException('O $service recusou a chave. Confira em Ajustes.');
+      throw ApiException(tr('O {0} recusou a chave. Confira em Ajustes.', [service]));
     case 404:
-      throw ApiException('Título não encontrado no $service.');
+      throw ApiException(tr('Título não encontrado no {0}.', [service]));
     case 429:
-      throw ApiException('Limite de consultas do $service atingido. Tente mais tarde.');
+      throw ApiException(tr('Limite de consultas do {0} atingido. Tente mais tarde.', [service]));
     default:
-      throw ApiException('O $service respondeu com erro ${r.statusCode}.');
+      throw ApiException(tr('O {0} respondeu com erro {1}.', [service, r.statusCode]));
   }
 }
 
@@ -58,15 +59,15 @@ class Tmdb {
     // Aceita tanto a chave curta (v3) quanto o token de leitura (v4).
     final bearer = key.length > 40;
     final uri = Uri.parse('$base$path').replace(queryParameters: {
-      'language': 'pt-BR',
+      'language': Lang.now.tag,
       ...query,
       if (!bearer) 'api_key': key,
     });
     return getJson(client, uri, {if (bearer) 'Authorization': 'Bearer $key'}, service: 'TMDB');
   }
 
-  Future<List<Meta>> search(String text, {String language = 'pt-BR'}) async {
-    final j = await _get('/search/multi', {'query': text, 'language': language});
+  Future<List<Meta>> search(String text, {String? language}) async {
+    final j = await _get('/search/multi', {'query': text, 'language': ?language});
     return [
       for (final r in (j['results'] as List).cast<Map>())
         if (r['media_type'] == 'movie' || r['media_type'] == 'tv')

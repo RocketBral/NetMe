@@ -20,6 +20,19 @@ Set<String> imageIds(Store store) {
   return ids;
 }
 
+/// Quanto uma pasta ocupa, em bytes.
+int folderSize(String path) {
+  final dir = Directory(path);
+  if (!dir.existsSync()) return 0;
+  return dir.listSync(recursive: true).whereType<File>().fold(0, (n, f) {
+    try {
+      return n + f.lengthSync();
+    } on FileSystemException {
+      return n; // acabou de ser trocado por outro
+    }
+  });
+}
+
 /// Capas gravadas no aparelho, para funcionar sem internet.
 /// Avisa quem estiver ouvindo quando chega uma nova.
 class Covers extends ChangeNotifier {
@@ -27,6 +40,9 @@ class Covers extends ChangeNotifier {
   final Directory dir;
   final http.Client _client;
   final Set<String> _busy = {};
+
+  /// Desligado, nada é gravado: as imagens só aparecem com internet.
+  bool Function() keep = () => true;
 
   static const maxAge = Duration(days: 150);
   static const maxBytes = 5 * 1024 * 1024;
@@ -43,6 +59,7 @@ class Covers extends ChangeNotifier {
 
   /// Capa e logos dos serviços. Falso só quando a rede falhou.
   Future<bool> ensure(Meta meta) async {
+    if (!keep()) return true;
     if (meta.poster case final String path) {
       if (!await _fetch(meta.id, Tmdb.image(path))) return false;
     }
@@ -77,7 +94,7 @@ class Covers extends ChangeNotifier {
   /// [at] é quando ela saiu do TMDB. Vai junto entre aparelhos, para a
   /// renovação contar a idade real.
   Future<void> save(String titleId, List<int> bytes, DateTime at) async {
-    if (bytes.isEmpty || bytes.length > maxBytes) return;
+    if (!keep() || bytes.isEmpty || bytes.length > maxBytes) return;
     final f = file(titleId);
     await dir.create(recursive: true);
     // Grava à parte e renomeia, para nunca deixar uma capa pela metade.
@@ -85,6 +102,13 @@ class Covers extends ChangeNotifier {
     await tmp.writeAsBytes(bytes, flush: true);
     await tmp.setLastModified(at.isAfter(DateTime.now()) ? DateTime.now() : at);
     await tmp.rename(f.path);
+    notifyListeners();
+  }
+
+  int get size => folderSize(dir.path);
+
+  Future<void> clear() async {
+    if (await dir.exists()) await dir.delete(recursive: true);
     notifyListeners();
   }
 

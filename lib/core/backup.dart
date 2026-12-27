@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
 import 'covers.dart';
+import 'lang.dart';
 import 'library.dart';
 import 'store.dart';
 
@@ -52,7 +53,7 @@ class Backup {
       recs = [for (final r in j['records'] as List) Rec.fromJson(r as Map)]
         ..removeWhere((r) => r.kind == 'lock');
     } on Object {
-      throw const FormatException('Este arquivo não é um backup do NetMe válido.');
+      throw FormatException(tr('Este arquivo não é um backup do NetMe válido.'));
     }
     final changed = await lib.store.merge(recs);
     for (final id in imageIds(lib.store)) {

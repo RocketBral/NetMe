@@ -83,8 +83,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'sunken');
     await until(find.text('Cidade Submersa'));
     await shot('02-busca');
-    await tester.tap(find.byTooltip('Quero ver'));
-    await until(find.byTooltip('Tirar de Quero ver'));
+    await tester.tap(find.byTooltip('Pôr na Minha Lista'));
+    await until(find.byTooltip('Tirar da Minha Lista'));
     expect(lib.find('tv:201')!.status, Status.querVer);
     expect(lib.find('tv:201')!.meta.seasons.first.episodes.length, 6);
 
@@ -224,7 +224,7 @@ void main() {
     await shot('05-inicio-escuro');
     expect(await seek('72'), isTrue); // média de 50 e 93
     await top();
-    await tab('Quero ver');
+    await tab('Minha Lista');
     await shot('06-quero-ver');
     await tab('Novidades');
     expect(find.text('Entrou: Netflix'), findsOneWidget);
@@ -307,7 +307,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'farol');
     await until(find.text('O Farol de Vidro'));
     expect(find.text('Na sua biblioteca'), findsNothing);
-    expect(find.byTooltip('Quero ver'), findsWidgets);
+    expect(find.byTooltip('Pôr na Minha Lista'), findsWidgets);
     await tester.tap(find.text('O Farol de Vidro'));
     await until(find.text('Já assisti'));
     expect(find.text('97'), findsNothing);

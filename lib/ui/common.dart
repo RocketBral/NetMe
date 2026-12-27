@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../core/covers.dart';
+import '../core/lang.dart';
 import '../core/library.dart';
 import '../core/locks.dart';
 import '../core/models.dart';
 import '../core/sync.dart';
 import '../core/tmdb.dart';
+import '../core/videos.dart';
 
 /// Para texto: o vermelho puro é escuro demais sobre preto.
 Color linkColor(Brightness b) =>
@@ -58,8 +59,21 @@ ThemeData buildTheme(Brightness b) {
 InputBorder focusedBorder(BuildContext context) => OutlineInputBorder(
     borderSide: BorderSide(width: 2, color: Theme.of(context).colorScheme.onSurface));
 
-final dateFormat = DateFormat("d 'de' MMM 'de' y", 'pt_BR');
-final dateTimeFormat = DateFormat("d MMM y, HH:mm", 'pt_BR');
+/// Troca o idioma na hora. Nulo segue o do aparelho.
+Future<void> setLanguage(Library lib, Lang? lang) async {
+  Lang.now = lang ?? Lang.system;
+  await lib.store.setLocal('lang', lang?.name);
+  // As telas já montadas não dependem do idioma: pede que todas se refaçam.
+  void again(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(again);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(again);
+}
+
+/// O nome de um serviço. O dos seus arquivos muda com o idioma.
+String serviceName(String s) => s == Videos.service ? tr('Arquivo pessoal') : s;
 
 /// Executa uma ação e mostra a falha em vez de engolir.
 Future<T?> guard<T>(BuildContext context, Future<T> Function() action) async {
@@ -181,7 +195,7 @@ class TitleText extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(children: [
         if (title.entry.hidden) ...[
-          const Icon(Icons.lock, size: 15, semanticLabel: 'Título oculto'),
+          Icon(Icons.lock, size: 15, semanticLabel: tr('Título oculto')),
           const SizedBox(width: 5),
         ],
         Flexible(
@@ -199,7 +213,7 @@ Future<void> record(BuildContext context, Meta meta, Future<void> Function(Libra
   if (!lib.concealedId(meta.id)) return;
   messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(const SnackBar(content: Text('Salvo.')));
+    ..showSnackBar(SnackBar(content: Text(tr('Salvo.'))));
 }
 
 class SealIcon extends StatelessWidget {
@@ -238,7 +252,7 @@ class ScoreText extends StatelessWidget {
   final TextStyle? style;
   @override
   Widget build(BuildContext context) => Text('${score.round()}',
-      semanticsLabel: 'Nota ${score.round()} de 100',
+      semanticsLabel: tr('Nota {0} de 100', [score.round()]),
       style: const TextStyle(
               fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])
           .merge(style));
@@ -297,22 +311,22 @@ class SectionTitle extends StatelessWidget {
 /// Devolve nulo se cancelar; `(null,)` significa sem data.
 Future<(DateTime?,)?> askWhen(BuildContext context) => showDialog<(DateTime?,)>(
       context: context,
-      builder: (context) => SimpleDialog(title: const Text('Quando você assistiu?'), children: [
+      builder: (context) => SimpleDialog(title: Text(tr('Quando você assistiu?')), children: [
         ListTile(
             leading: const Icon(Icons.schedule),
-            title: const Text('Agora'),
+            title: Text(tr('Agora')),
             onTap: () => Navigator.pop(context, (DateTime.now(),))),
         ListTile(
             leading: const Icon(Icons.event),
-            title: const Text('Escolher data e hora'),
+            title: Text(tr('Escolher data e hora')),
             onTap: () async {
               final d = await pickDateTime(context, DateTime.now());
               if (d != null && context.mounted) Navigator.pop(context, (d,));
             }),
         ListTile(
             leading: const Icon(Icons.help_outline),
-            title: const Text('Não lembro'),
-            subtitle: const Text('Conta como visto, mas fica fora dos relatórios'),
+            title: Text(tr('Não lembro')),
+            subtitle: Text(tr('Conta como visto, mas fica fora dos relatórios')),
             onTap: () => Navigator.pop(context, (null,))),
       ]),
     );
@@ -334,7 +348,7 @@ Future<bool> confirm(BuildContext context, String title, String text, String act
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(title: Text(title), content: Text(text), actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancelar'))),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
       ]),
     ) ??

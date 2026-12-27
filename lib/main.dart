@@ -5,7 +5,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:intl/date_symbol_data_local.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
@@ -15,14 +14,17 @@ import 'package:workmanager/workmanager.dart';
 
 import 'core/alerts.dart';
 import 'core/covers.dart';
+import 'core/lang.dart';
 import 'core/library.dart';
 import 'core/session.dart';
 import 'core/store.dart';
 import 'core/sync.dart';
 import 'core/tracker.dart';
 import 'core/videos.dart';
+import 'ui/back_steps.dart';
 import 'ui/common.dart';
 import 'ui/home.dart';
+import 'ui/home_tab.dart';
 import 'ui/news.dart';
 import 'ui/profiles.dart';
 import 'ui/reports.dart';
@@ -34,6 +36,8 @@ Future<Library> openLibrary() async {
   final dir = custom != null ? Directory(custom) : await getApplicationSupportDirectory();
   await dir.create(recursive: true);
   final store = await Store.open(p.join(dir.path, 'netme.db'));
+  await Lang.prepare();
+  Lang.now = Lang.of(store);
   return Library(store, Covers(Directory(p.join(dir.path, 'covers'))));
 }
 
@@ -57,11 +61,10 @@ void backgroundMain() {
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initializeDateFormatting('pt_BR');
   final lib = await openLibrary();
   final sync = SyncService(lib.store,
       covers: lib.covers,
-      deviceName: Platform.isWindows ? Platform.localHostname : 'Celular Android');
+      deviceName: Platform.isWindows ? Platform.localHostname : tr('Celular Android'));
   final tracker = Tracker(lib);
   final session = Session(lib);
   final videos = Videos(lib);
@@ -87,6 +90,7 @@ class NetMeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.select<Library, String?>((l) => l.store.local('theme'));
+    context.select<Library, String?>((l) => l.store.local('lang'));
     return MaterialApp(
       title: 'NetMe',
       navigatorKey: context.read<Session>().navigator,
@@ -98,11 +102,17 @@ class NetMeApp extends StatelessWidget {
         'dark' => ThemeMode.dark,
         _ => ThemeMode.system,
       },
-      locale: const Locale('pt', 'BR'),
-      supportedLocales: const [Locale('pt', 'BR')],
+      locale: Locale(Lang.now.code, Lang.now.country),
+      supportedLocales: [for (final l in Lang.values) Locale(l.code, l.country)],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       // Permite arrastar listas horizontais com o mouse.
       scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+      // Relógio e bateria legíveis também nas telas sem barra no topo.
+      builder: (context, child) => AnnotatedRegion(
+          value: Theme.of(context).brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          child: child!),
       home: Services(hidden: hidden, child: const _Gate()),
     );
   }
@@ -139,6 +149,7 @@ class _ServicesState extends State<Services>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _lib.addListener(_sendTheme);
+    _lib.addListener(_followLanguage);
     _sendTheme();
     _start();
   }
@@ -151,6 +162,15 @@ class _ServicesState extends State<Services>
     if (!Platform.isAndroid || theme == _sentTheme) return;
     _sentTheme = theme;
     const MethodChannel('netme/media').invokeMethod<void>('theme', theme).ignore();
+  }
+
+  Lang _lang = Lang.now;
+
+  void _followLanguage() {
+    if (_lang == Lang.now) return;
+    _lang = Lang.now;
+    if (Platform.isWindows) _setMenu().ignore();
+    _lib.refresh(force: true, limit: 500).ignore();
   }
 
   Future<void> _start() async {
@@ -182,12 +202,14 @@ class _ServicesState extends State<Services>
     await windowManager.setMinimumSize(const Size(420, 560));
     await trayManager.setIcon('assets/tray_icon.ico');
     await trayManager.setToolTip('NetMe');
-    await trayManager.setContextMenu(Menu(items: [
-      MenuItem(key: 'open', label: 'Abrir'),
-      MenuItem(key: 'quit', label: 'Sair'),
-    ]));
+    await _setMenu();
     if (widget.hidden) await windowManager.hide();
   }
+
+  Future<void> _setMenu() => trayManager.setContextMenu(Menu(items: [
+        MenuItem(key: 'open', label: tr('Abrir')),
+        MenuItem(key: 'quit', label: tr('Sair')),
+      ]));
 
   // Com a detecção ligada, fechar só esconde. Sem ela, fecha de verdade.
   @override
@@ -232,6 +254,7 @@ class _ServicesState extends State<Services>
   void dispose() {
     _timer?.cancel();
     _lib.removeListener(_sendTheme);
+    _lib.removeListener(_followLanguage);
     WidgetsBinding.instance.removeObserver(this);
     if (Platform.isWindows) {
       windowManager.removeListener(this);
@@ -251,41 +274,73 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  int _tab = 0;
+  late final int _start = HomeTab.shown.indexOf(HomeTab.of(context.read<Library>()));
 
-  static final _tabs = [
-    (Icons.home_outlined, Icons.home, 'Início', const HomePage()),
-    (Icons.bookmark_border, Icons.bookmark, 'Quero ver', const WishlistPage()),
-    if (Videos.supported)
-      (Icons.play_circle_outline, Icons.play_circle, 'Vídeos', const VideosPage()),
-    (Icons.upcoming_outlined, Icons.upcoming, 'Novidades', const NewsPage()),
-    (Icons.insights_outlined, Icons.insights, 'Relatórios', const ReportsPage()),
-    (Icons.settings_outlined, Icons.settings, 'Ajustes', const SettingsPage()),
-  ];
+  /// As abas por onde você passou, sem repetir. A última é a que está aberta.
+  late final List<int> _path = [_start];
+  int get _tab => _path.last;
+
+  static List<(IconData, IconData, String, Widget)> get _tabs => [
+        for (final t in HomeTab.shown)
+          (
+            t.icon,
+            t.selectedIcon,
+            t.label,
+            switch (t) {
+              HomeTab.inicio => const HomePage(),
+              HomeTab.lista => const WishlistPage(),
+              HomeTab.videos => const VideosPage(),
+              HomeTab.novidades => const NewsPage(),
+              HomeTab.relatorios => const ReportsPage(),
+            }
+          ),
+        (Icons.settings_outlined, Icons.settings, tr('Ajustes'), const SettingsPage()),
+      ];
+
+  void _select(int i) => setState(() {
+        i == _start ? _path.clear() : _path.remove(i);
+        _path.add(i);
+      });
+
+  /// Um passo de cada vez: o que está aberto na aba, as abas por onde você
+  /// passou até a inicial e, só então, sai do app.
+  void _back() {
+    if (BackStep.run()) return;
+    if (_path.length > 1) {
+      setState(_path.removeLast);
+    } else {
+      SystemNavigator.pop();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
     final wide = MediaQuery.sizeOf(context).width >= 720;
-    void select(int i) => setState(() => _tab = i);
+    final tabs = _tabs;
     final body = Column(children: [
-      if (lib.tmdbKey.isEmpty && _tab != _tabs.length - 1)
+      if (lib.tmdbKey.isEmpty && _tab != tabs.length - 1)
         MaterialBanner(
           leading: const Icon(Icons.vpn_key_outlined),
-          content: const Text('Para buscar títulos, cadastre uma chave gratuita do TMDB.'),
+          content: Text(tr('Para buscar títulos, cadastre uma chave gratuita do TMDB.')),
           actions: [TextButton(onPressed: () => Navigator.push(
-                    context, MaterialPageRoute<void>(builder: (_) => const KeysPage())), child: const Text('Cadastrar'))],
+                    context, MaterialPageRoute<void>(builder: (_) => const KeysPage())), child: Text(tr('Cadastrar')))],
         ),
-      Expanded(child: _tabs[_tab].$4),
+      Expanded(child: tabs[_tab].$4),
     ]);
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (did, _) {
+        if (!did) _back();
+      },
+      child: Scaffold(
       body: SafeArea(
         child: !wide
             ? body
             : Row(children: [
                 NavigationRail(
                   selectedIndex: _tab,
-                  onDestinationSelected: select,
+                  onDestinationSelected: _select,
                   labelType: NavigationRailLabelType.all,
                   scrollable: true, // com o celular deitado, os itens não cabem
                   destinations: [
@@ -301,12 +356,13 @@ class _ShellState extends State<Shell> {
           ? null
           : NavigationBar(
               selectedIndex: _tab,
-              onDestinationSelected: select,
+              onDestinationSelected: _select,
               destinations: [
                 for (final (i, s, l, _) in _tabs)
                   NavigationDestination(icon: Icon(i), selectedIcon: Icon(s), label: l),
               ],
             ),
+      ),
     );
   }
 }

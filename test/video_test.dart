@@ -1,8 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -392,6 +391,34 @@ void main() {
     expect(of(VideoFit.esticar), screen);
     expect(of(VideoFit.original), const Size(960, 400));
     expect(of(VideoFit.classico).width, closeTo(533.3, .1));
+  });
+
+  test('renomear leva a legenda, o ponto e a ligação junto', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final name in ['netme/player', 'plugins.flutter.io/path_provider']) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(MethodChannel(name), (_) async => dir.path);
+    }
+    final m = film(7, 'O Farol');
+    await lib.ensure(m);
+    final folder = Directory(p.join(dir.path, 'v'))..createSync();
+    String at(String name) => p.join(folder.path, name);
+    File(at('abc.mkv')).writeAsStringSync('v');
+    File(at('abc.pt.srt')).writeAsStringSync('l');
+    File(at('ocupado.mkv')).writeAsStringSync('x');
+    put([at('abc.mkv'), at('ocupado.mkv')]);
+    final f = videos.files.firstWhere((f) => f.name == 'abc');
+    await videos.link(f, m, 0, 0);
+    expect(Videos.subtitlesOf(f), hasLength(1));
+    for (final bad in ['', 'a/b', 'a?', '.x', 'ocupado']) {
+      await expectLater(videos.rename(f, bad), throwsFormatException, reason: bad);
+    }
+    final now = await videos.rename(f, 'Outro nome');
+    expect((now.name, File(at('Outro nome.mkv')).existsSync(), File(at('abc.mkv')).existsSync()),
+        ('Outro nome', true, false));
+    expect(File(at('Outro nome.pt.srt')).existsSync(), isTrue);
+    expect(videos.matchOf(now)?.title.id, m.id);
+    expect(videos.files.map((f) => f.name), isNot(contains('abc')));
   });
 
   test('guarda os ajustes do reprodutor', () async {

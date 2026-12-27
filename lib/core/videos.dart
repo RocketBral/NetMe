@@ -6,10 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
+import 'covers.dart' show folderSize;
+import 'lang.dart';
 import 'library.dart';
 import 'look_up.dart';
 import 'models.dart';
 import 'player_host.dart';
+import 'recycle.dart';
+import 'subtitles.dart';
 import 'tracker.dart';
 import 'video_name.dart';
 
@@ -32,12 +36,12 @@ class VideoMatch {
 
   bool get seen => title.timesSeen(season, episode) > 0;
   String get label =>
-      title.meta.isTv ? '${title.meta.title} · T$season E$episode' : title.meta.title;
+      title.meta.isTv ? tr('{0} · T{1} E{2}', [title.meta.title, season, episode]) : title.meta.title;
 
   /// "T01 E02 (S01 E02)"
   String get code {
     String two(int v) => v.toString().padLeft(2, '0');
-    return 'T${two(season)} E${two(episode)} (S${two(season)} E${two(episode)})';
+    return tr('T{0} E{1} (S{2} E{3})', [two(season), two(episode), two(season), two(episode)]);
   }
 }
 
@@ -424,12 +428,102 @@ class Videos extends ChangeNotifier {
       if (_refused(f) || minutes < Tracker.minMinutes) return null;
       await library.addDetection(
           Detection(const Uuid().v4(), service, [p.basename(f.path)], start, minutes));
-      return 'Guardado para você dizer qual título é.';
+      return tr('Guardado para você dizer qual título é.');
     }
     final concealed = library.concealed(m.title);
     await library.watch(m.title.meta, [(m.season, m.episode)], start,
         minutes: minutes, service: service, auto: true);
-    return concealed ? 'Salvo.' : '${m.label} marcado como visto.';
+    return concealed ? tr('Salvo.') : tr('{0} marcado como visto.', [m.label]);
+  }
+
+  // ---- Renomear e apagar ----
+
+  /// As legendas com o nome deste vídeo, que devem ir junto com ele.
+  static List<String> subtitlesOf(VideoFile f) => [
+        for (final s in sidecars(f.path))
+          if (p.basename(s.path).toLowerCase().startsWith('${f.name.toLowerCase()}.')) s.path,
+      ];
+
+  static final _forbidden = RegExp(r'[\\/:*?"<>|\x00-\x1f]');
+
+  /// Muda o nome no aparelho, sem mexer na extensão, e leva junto as legendas,
+  /// onde você parou e a ligação com o título.
+  Future<VideoFile> rename(VideoFile f, String name) async {
+    name = name.trim();
+    if (name.isEmpty || name.startsWith('.') || name.endsWith('.')) {
+      throw FormatException(tr('Dê um nome ao arquivo.'));
+    }
+    if (_forbidden.hasMatch(name)) {
+      throw FormatException(tr('O nome não pode ter estes sinais: {0}', [r'\ / : * ? " < > |']));
+    }
+    if (name == f.name) return f;
+    String under(String path, String base) => p.join(
+        p.dirname(path), base + p.basename(path).substring(f.name.length));
+    final to = under(f.path, name);
+    // No Windows, só trocar maiúsculas é o mesmo arquivo.
+    if (!p.equals(f.path, to) && await File(to).exists()) {
+      throw FormatException(tr('Já existe um arquivo com esse nome.'));
+    }
+    final before = matchOf(f), subs = subtitlesOf(f);
+    final preview = await _previewFiles(f);
+    try {
+      await File(f.path).rename(to);
+      for (final s in subs) {
+        final next = under(s, name);
+        if (!await File(next).exists()) await File(s).rename(next);
+      }
+    } on FileSystemException {
+      throw FormatException(tr('Não deu para renomear. O arquivo pode estar em uso.'));
+    }
+    final now = VideoFile(to, f.size, f.modified);
+    await _forget(f, now);
+    for (final (i, next) in (await _previewFiles(now)).indexed) {
+      if (await preview[i].exists()) await preview[i].rename(next.path);
+    }
+    // Se o nome novo não diz mais o que é, continua valendo o que já se sabia.
+    if (before != null && matchOf(now) == null) {
+      await _saveLinks(_links
+        ..[now.path] = {'t': before.title.id, 's': before.season, 'e': before.episode});
+    }
+    return now;
+  }
+
+  /// Apaga o arquivo e, se pedido, as legendas dele. O que você já viu continua
+  /// registrado.
+  Future<void> delete(VideoFile f, {bool subtitles = false}) async {
+    final subs = subtitles ? subtitlesOf(f) : const <String>[];
+    try {
+      await discard(f.path);
+    } on FileSystemException {
+      throw FormatException(tr('Não deu para apagar. O arquivo pode estar em uso.'));
+    }
+    for (final path in subs) {
+      await discard(path).catchError((_) {}); // sobra só uma legenda sem vídeo
+    }
+    for (final x in await _previewFiles(f)) {
+      if (await x.exists()) await x.delete();
+    }
+    await _forget(f, null);
+  }
+
+  /// Troca [f] por [now] em tudo que está guardado, ou só tira, de todos os perfis.
+  Future<void> _forget(VideoFile f, VideoFile? now) async {
+    for (final u in library.profiles) {
+      for (final kind in ['links', 'progress']) {
+        final key = '$kind:${u.id}', raw = library.store.local('$kind:${u.id}');
+        final all = jsonDecode(raw ?? '{}') as Map<String, dynamic>;
+        if (!all.containsKey(f.path)) continue;
+        final v = all.remove(f.path);
+        if (now != null) all[now.path] = v;
+        await library.store.setLocal(key, jsonEncode(all), quiet: true);
+      }
+    }
+    _files = [
+      for (final x in _files)
+        if (x.path != f.path) x else ?now,
+    ]..sort((a, b) => naturalCompare(a.path, b.path));
+    if (_loose.remove(f.path) != null && now != null) _loose[now.path] = now;
+    _changed();
   }
 
   // ---- Trilhas lembradas por pasta ----
@@ -454,6 +548,21 @@ class Videos extends ChangeNotifier {
       .toUnsigned(63)
       .toRadixString(36);
 
+  Future<List<File>> _previewFiles(VideoFile f) async {
+    final base = p.join(await host.cache('previews'), _hash(_previewKey(f)));
+    return [File('$base.jpg'), File('$base.len')];
+  }
+
+  Future<int> previewsSize() async => folderSize(await host.cache('previews'));
+
+  Future<void> clearPreviews() async {
+    final dir = Directory(await host.cache('previews'));
+    if (await dir.exists()) await dir.delete(recursive: true);
+    _previews.clear();
+    _ready.clear();
+    notifyListeners();
+  }
+
   final _previews = <String, Future<(File?, int)>>{};
   final _ready = <String, (File?, int)>{};
 
@@ -463,9 +572,7 @@ class Videos extends ChangeNotifier {
   /// Imagem e duração em segundos. A imagem falta se o Android não abrir o formato.
   Future<(File?, int)> preview(VideoFile f) => _previews[_previewKey(f)] ??= () async {
         final key = _previewKey(f);
-        final dir = await host.cache('previews');
-        final name = _hash(key);
-        final to = File(p.join(dir, '$name.jpg')), len = File(p.join(dir, '$name.len'));
+        final [to, len] = await _previewFiles(f);
         var ms = 0;
         try {
           if (await len.exists()) {

@@ -1,3 +1,3 @@
 /// Mantenha igual ao pubspec.yaml; um teste confere.
-const appVersion = '1.5.1';
-const appUpdatedAt = '2026-12-26';
+const appVersion = '1.6.0';
+const appUpdatedAt = '2026-12-27';

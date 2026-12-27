@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'lang.dart';
 import 'library.dart';
 import 'models.dart';
 
@@ -13,14 +14,12 @@ class SeasonAlert {
   final bool released;
 
   String get heading => released
-      ? '${title.meta.title}: temporada ${season.number} estreou'
-      : '${title.meta.title} vai voltar';
+      ? tr('{0}: temporada {1} estreou', [title.meta.title, season.number])
+      : tr('{0} vai voltar', [title.meta.title]);
   String get body {
-    final d = season.airDate!;
-    final date = '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
     return released
-        ? 'Você já tinha terminado as anteriores. Bora?'
-        : 'A temporada ${season.number} estreia em $date.';
+        ? tr('Você já tinha terminado as anteriores. Bora?')
+        : tr('A temporada {0} estreia em {1}.', [season.number, dateFormat.format(season.airDate!)]);
   }
 }
 
@@ -77,9 +76,9 @@ class Alerts {
         id: key.hashCode & 0x7fffffff,
         title: title,
         body: body,
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails('temporadas', 'Novidades das suas séries',
-              channelDescription: 'Temporadas novas e retrospectiva do ano'),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails('temporadas', tr('Novidades das suas séries'),
+              channelDescription: tr('Temporadas novas e retrospectiva do ano')),
           windows: WindowsNotificationDetails(),
         ),
       );
@@ -94,8 +93,8 @@ class Alerts {
     if (now.month == 12 && now.day >= 20) {
       final seen = lib.openTitles.any((t) => t.watches.any((w) => w.at?.year == now.year));
       if (seen) {
-        await _once(lib, 'recap:${now.year}', 'Sua retrospectiva ${now.year} está pronta',
-            'Veja como foi seu ano em Relatórios.');
+        await _once(lib, 'recap:${now.year}', tr('Sua retrospectiva {0} está pronta', [now.year]),
+            tr('Veja como foi seu ano em Relatórios.'));
       }
     }
   }

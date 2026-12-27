@@ -3,11 +3,13 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/brands.dart';
+import '../core/lang.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/tmdb.dart';
 import '../core/videos.dart';
+import 'auto_seal.dart';
 import 'common.dart';
 import 'lock_ui.dart';
 import 'player/player_page.dart';
@@ -68,29 +70,29 @@ class _DetailPageState extends State<DetailPage> {
     return Scaffold(
       appBar: AppBar(actions: [
         IconButton(
-            tooltip: 'Atualizar dados', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
+            tooltip: tr('Atualizar dados'), onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
         if (saved != null && saved.entry.hidden)
           IconButton(
-              tooltip: 'Título oculto: tirar o cadeado',
+              tooltip: tr('Título oculto: tirar o cadeado'),
               icon: const Icon(Icons.lock),
               onPressed: () => _toggleHidden(context, saved)),
         if (saved != null)
           PopupMenuButton<void>(
             itemBuilder: (_) => [
               PopupMenuItem(
-                  onTap: () => _pickCategory(context, title), child: const Text('Mudar categoria')),
+                  onTap: () => _pickCategory(context, title), child: Text(tr('Mudar categoria'))),
               PopupMenuItem(
                   onTap: () => _toggleHidden(context, title),
-                  child: Text(title.entry.hidden ? 'Tirar dos ocultos' : 'Ocultar com cadeado')),
+                  child: Text(title.entry.hidden ? tr('Tirar dos ocultos') : tr('Ocultar com cadeado'))),
               PopupMenuItem(
                   onTap: () async {
-                    if (await confirm(context, 'Excluir "${meta.title}"?',
-                        'Notas, selos e datas deste título serão apagados em todos os aparelhos da conta.', 'Excluir')) {
+                    if (await confirm(context, tr('Excluir "{0}"?', [meta.title]),
+                        tr('Notas, selos e datas deste título serão apagados em todos os aparelhos da conta.'), tr('Excluir'))) {
                       await lib.delete(title);
                       if (context.mounted) Navigator.pop(context);
                     }
                   },
-                  child: const Text('Excluir do NetMe')),
+                  child: Text(tr('Excluir do NetMe'))),
             ],
           ),
       ]),
@@ -108,7 +110,7 @@ class _DetailPageState extends State<DetailPage> {
                     child: ListTile(
                         leading: const Icon(Icons.cloud_off_outlined),
                         title: Text(_error!),
-                        trailing: TextButton(onPressed: _load, child: const Text('Tentar de novo')))),
+                        trailing: TextButton(onPressed: _load, child: Text(tr('Tentar de novo'))))),
               ),
             if (ready) ...[
               const SizedBox(height: 8),
@@ -118,12 +120,12 @@ class _DetailPageState extends State<DetailPage> {
                     childrenPadding: const EdgeInsets.only(bottom: 12),
                     expandedAlignment: Alignment.centerLeft,
                     shape: const Border(),
-                    title: const Text('Sinopse'),
+                    title: Text(tr('Sinopse')),
                     children: [Text(meta.overview, style: const TextStyle(height: 1.5))]),
               const SizedBox(height: 8),
               _Actions(title, meta),
               if (meta.isTv) ...[
-                const SectionTitle('Temporadas'),
+                SectionTitle(tr('Temporadas')),
                 if (season != null) ...[
                   if (seasons.length > 1)
                     SeasonBar(seasons, season.number, (n) => setState(() => _season = n)),
@@ -148,8 +150,8 @@ class _DetailPageState extends State<DetailPage> {
     final session = context.read<Session>();
     final messenger = ScaffoldMessenger.of(context);
     if (t.entry.hidden) {
-      if (await confirm(context, 'Tirar o cadeado?',
-          '"${t.meta.title}" volta a aparecer no acesso normal, nos relatórios e na retrospectiva.', 'Tirar')) {
+      if (await confirm(context, tr('Tirar o cadeado?'),
+          tr('"{0}" volta a aparecer no acesso normal, nos relatórios e na retrospectiva.', [t.meta.title]), tr('Tirar'))) {
         await lib.hide([t], false);
       }
       return;
@@ -158,10 +160,10 @@ class _DetailPageState extends State<DetailPage> {
     await lib.hide([t], true);
     if (lib.revealHidden) return;
     session.navigator.currentState?.popUntil((r) => r.isFirst);
-    messenger.showSnackBar(const SnackBar(
+    messenger.showSnackBar(SnackBar(
         duration: Duration(seconds: 7),
         content: Text(
-            'Título oculto. Para ver, segure seu perfil na tela inicial e arraste até o cadeado.')));
+            tr('Título oculto. Para ver, segure seu perfil na tela inicial e arraste até o cadeado.'))));
   }
 
   /// A do próximo episódio. Com tudo visto, a mais nova que já estreou.
@@ -175,7 +177,7 @@ class _DetailPageState extends State<DetailPage> {
   Future<void> _pickCategory(BuildContext context, Work t) async {
     final c = await showDialog<Category>(
         context: context,
-        builder: (context) => SimpleDialog(title: const Text('Categoria'), children: [
+        builder: (context) => SimpleDialog(title: Text(tr('Categoria')), children: [
               for (final c in Category.values)
                 ListTile(
                     leading: Icon(c.icon),
@@ -214,11 +216,13 @@ class _Header extends StatelessWidget {
                 if (meta.year != null) '${meta.year}',
                 if (!meta.isTv && meta.runtime != null) formatMinutes(meta.runtime!),
                 if (meta.isTv && meta.regular.isNotEmpty)
-                  '${meta.regular.length} temporada${meta.regular.length == 1 ? '' : 's'}',
+                  meta.regular.length == 1
+                      ? tr('1 temporada')
+                      : tr('{0} temporadas', [meta.regular.length]),
                 ...meta.genres.take(3),
               ].join(' · '),
               style: muted),
-          if (score != null || seal != null) ...[
+          if (score != null || seal != null || title.allAuto) ...[
             const SizedBox(height: 14),
             Wrap(spacing: 12, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
               if (score != null)
@@ -230,9 +234,10 @@ class _Header extends StatelessWidget {
                   Flexible(child: Text(seal.label)),
                 ]),
               for (final m in title.markers) MarkerIcon(m, size: 20),
+              if (title.allAuto) const AutoSeal(size: 38),
             ]),
             if (title.ratings.length > 1)
-              Text('Média e pior selo de ${title.ratings.length} temporadas', style: muted),
+              Text(tr('Média e pior selo de {0} temporadas', [title.ratings.length]), style: muted),
           ],
           if (meta.fetchedAt > 0) ...[const SizedBox(height: 14), _Services(title, meta)],
         ]),
@@ -259,13 +264,13 @@ class _Actions extends StatelessWidget {
       if (file != null)
         FilledButton.icon(
             icon: const Icon(Icons.play_arrow),
-            label: Text(meta.isTv ? 'Assistir T$s E$n' : 'Assistir'),
+            label: Text(meta.isTv ? tr('Assistir T{0} E{1}', [s, n]) : tr('Assistir')),
             onPressed: () => playVideo(context, file)),
       if (title.watches.isEmpty)
         FilterChip(
             avatar: Icon(e.wish ? Icons.bookmark : Icons.bookmark_add_outlined, size: 18),
             showCheckmark: false,
-            label: const Text('Quero ver'),
+            label: Text(tr('Minha Lista')),
             selected: e.wish,
             onSelected: (v) =>
                 record(context, meta, (lib) => lib.edit(meta, (e) => e.copyWith(wish: v)))),
@@ -273,7 +278,7 @@ class _Actions extends StatelessWidget {
         FilterChip(
             avatar: const Icon(Icons.do_not_disturb_on_outlined, size: 18),
             showCheckmark: false,
-            label: const Text('Abandonei'),
+            label: Text(tr('Abandonei')),
             selected: e.dropped,
             onSelected: (v) =>
                 record(context, meta, (lib) => lib.edit(meta, (e) => e.copyWith(dropped: v)))),
@@ -316,7 +321,7 @@ class _Services extends StatelessWidget {
               excludeSemantics: true,
               child: ServiceLogo(o.name, o.logo, size: _size)),
       Tooltip(
-        message: owned ? 'Tirar do acervo pessoal' : 'Tenho no acervo pessoal',
+        message: owned ? tr('Tirar do acervo pessoal') : tr('Tenho no acervo pessoal'),
         child: Material(
           color: owned ? c.primary : Colors.transparent,
           shape: RoundedRectangleBorder(
@@ -348,7 +353,7 @@ class _Credit extends StatelessWidget {
             : () => launchUrl(Uri.parse(link!), mode: LaunchMode.externalApplication),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Text('Dados: JustWatch',
+          child: Text(tr('Dados: JustWatch'),
               style: TextStyle(
                   fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ),
@@ -362,11 +367,11 @@ class _MovieSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SectionTitle('Seu registro'),
+      SectionTitle(tr('Seu registro')),
       Wrap(spacing: 10, runSpacing: 10, children: [
         FilledButton.icon(
             icon: const Icon(Icons.check),
-            label: Text(title.watches.isEmpty ? 'Já assisti' : 'Assisti de novo'),
+            label: Text(title.watches.isEmpty ? tr('Já assisti') : tr('Assisti de novo')),
             onPressed: () async {
               final when = await askWhen(context);
               if (when == null || !context.mounted) return;
@@ -374,7 +379,7 @@ class _MovieSection extends StatelessWidget {
             }),
         OutlinedButton.icon(
             icon: const Icon(Icons.star_outline),
-            label: Text(title.ratings.isEmpty ? 'Avaliar' : 'Editar avaliação'),
+            label: Text(title.ratings.isEmpty ? tr('Avaliar') : tr('Editar avaliação')),
             onPressed: () => showRatingSheet(context, meta, 0, title.ratings[0])),
       ]),
       if (title.ratings[0]?.comment case final String c when c.isNotEmpty)
@@ -395,16 +400,18 @@ class WatchHistory extends StatelessWidget {
       for (final w in watches.reversed)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: Icon(w.auto ? Icons.sensors : Icons.event_available),
-          title: Text(w.at == null ? 'Data não informada' : dateTimeFormat.format(w.at!)),
-          subtitle: Text([formatMinutes(w.minutes), ?w.service].join(' · ')),
+          leading: SizedBox.square(
+              dimension: 30,
+              child: w.auto ? const AutoSeal(size: 30) : const Icon(Icons.event_available)),
+          title: Text(w.at == null ? tr('Data não informada') : dateTimeFormat.format(w.at!)),
+          subtitle: Text([formatMinutes(w.minutes), if (w.service case final String s) serviceName(s)].join(' · ')),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             IconButton(
-                tooltip: 'Editar',
+                tooltip: tr('Editar'),
                 icon: const Icon(Icons.edit_outlined),
                 onPressed: () => _edit(context, w)),
             IconButton(
-                tooltip: 'Apagar este registro',
+                tooltip: tr('Apagar este registro'),
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () => lib.unwatch([w])),
           ]),
@@ -419,12 +426,12 @@ class WatchHistory extends StatelessWidget {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, set) => AlertDialog(
-          title: const Text('Editar registro'),
+          title: Text(tr('Editar registro')),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.event),
-                title: Text(at == null ? 'Sem data' : dateTimeFormat.format(at!)),
+                title: Text(at == null ? tr('Sem data') : dateTimeFormat.format(at!)),
                 onTap: () async {
                   final d = await pickDateTime(context, at ?? DateTime.now());
                   if (d != null) set(() => at = d);
@@ -432,11 +439,11 @@ class WatchHistory extends StatelessWidget {
             TextField(
                 controller: minutes,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Minutos assistidos')),
+                decoration: InputDecoration(labelText: tr('Minutos assistidos'))),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Salvar')),
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancelar'))),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Salvar'))),
           ],
         ),
       ),
@@ -473,15 +480,15 @@ class _SeasonHeader extends StatelessWidget {
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(season.name.isEmpty ? 'Temporada $n' : season.name,
+              Text(season.name.isEmpty ? tr('Temporada {0}', [n]) : season.name,
                   style: t.textTheme.titleMedium),
               const SizedBox(height: 2),
               Text(
                   aired.isEmpty
                       ? (season.airDate == null
-                          ? 'Sem data de estreia'
-                          : 'Estreia em ${dateFormat.format(season.airDate!)}')
-                      : '${aired.length - unseen.length} de ${aired.length} episódios · ${formatMinutes(total)}',
+                          ? tr('Sem data de estreia')
+                          : tr('Estreia em {0}', [dateFormat.format(season.airDate!)]))
+                      : tr('{0} de {1} episódios · {2}', [aired.length - unseen.length, aired.length, formatMinutes(total)]),
                   style: TextStyle(color: t.colorScheme.onSurfaceVariant)),
             ]),
           ),
@@ -496,12 +503,12 @@ class _SeasonHeader extends StatelessWidget {
         Wrap(spacing: 8, runSpacing: 8, children: [
           OutlinedButton.icon(
               icon: const Icon(Icons.star_outline),
-              label: Text(rating == null ? 'Avaliar temporada' : 'Editar avaliação'),
+              label: Text(rating == null ? tr('Avaliar temporada') : tr('Editar avaliação')),
               onPressed: () => showRatingSheet(context, meta, n, rating)),
           if (aired.isNotEmpty)
             TextButton.icon(
                 icon: const Icon(Icons.done_all),
-                label: Text(unseen.isEmpty ? 'Vi tudo de novo' : 'Marcar o que falta'),
+                label: Text(unseen.isEmpty ? tr('Vi tudo de novo') : tr('Marcar o que falta')),
                 onPressed: () async {
                   final when = await askWhen(context);
                   if (when == null || !context.mounted) return;
@@ -532,7 +539,7 @@ class _EpisodeTile extends StatelessWidget {
         ? null
         : context.watch<Videos>().fileOf(meta.id, season, ep.number);
     final menu = PopupMenuButton<void>(
-      tooltip: 'Opções do episódio',
+      tooltip: tr('Opções do episódio'),
       itemBuilder: (_) => [
         PopupMenuItem(
             onTap: () async {
@@ -540,9 +547,9 @@ class _EpisodeTile extends StatelessWidget {
               if (when == null || !context.mounted) return;
               await record(context, meta, (lib) => lib.watch(meta, slot, when.$1));
             },
-            child: Text(seen.isEmpty ? 'Marcar com data' : 'Assisti de novo')),
+            child: Text(seen.isEmpty ? tr('Marcar com data') : tr('Assisti de novo'))),
         if (seen.isNotEmpty)
-          PopupMenuItem(onTap: () => _history(context), child: const Text('Ver registros')),
+          PopupMenuItem(onTap: () => _history(context), child: Text(tr('Ver registros'))),
       ],
     );
     return ListTile(
@@ -550,7 +557,7 @@ class _EpisodeTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: Checkbox(
         value: seen.isNotEmpty,
-        semanticLabel: 'Episódio ${ep.number} visto',
+        semanticLabel: tr('Episódio {0} visto', [ep.number]),
         onChanged: !aired
             ? null
             : (v) async {
@@ -559,8 +566,8 @@ class _EpisodeTile extends StatelessWidget {
                 }
                 final lib = context.read<Library>();
                 if (seen.length == 1 ||
-                    await confirm(context, 'Desmarcar episódio?',
-                        'Você tem ${seen.length} registros dele. Todos serão apagados.', 'Apagar')) {
+                    await confirm(context, tr('Desmarcar episódio?'),
+                        tr('Você tem {0} registros dele. Todos serão apagados.', [seen.length]), tr('Apagar'))) {
                   await lib.unwatch(seen);
                 }
               },
@@ -569,18 +576,18 @@ class _EpisodeTile extends StatelessWidget {
       subtitle: Text([
         if (ep.runtime != null) formatMinutes(ep.runtime!),
         if (!aired)
-          ep.airDate == null ? 'Sem data' : 'Estreia em ${dateFormat.format(ep.airDate!)}'
+          ep.airDate == null ? tr('Sem data') : tr('Estreia em {0}', [dateFormat.format(ep.airDate!)])
         else if (seen.isNotEmpty)
-          seen.last.at == null ? 'Visto' : 'Visto em ${dateFormat.format(seen.last.at!)}',
-        if (seen.length > 1) '${seen.length} vezes',
+          seen.last.at == null ? tr('Visto') : tr('Visto em {0}', [dateFormat.format(seen.last.at!)]),
+        if (seen.length > 1) tr('{0} vezes', [seen.length]),
       ].join(' · ')),
       trailing: !aired
           ? null
-          : file == null
-              ? menu
-              : Row(mainAxisSize: MainAxisSize.min, children: [
+          : Row(mainAxisSize: MainAxisSize.min, children: [
+                if (title.autoSeen(season, ep.number)) const AutoSeal(),
+                if (file != null)
                   IconButton(
-                      tooltip: 'Assistir episódio ${ep.number}',
+                      tooltip: tr('Assistir episódio {0}', [ep.number]),
                       icon: const Icon(Icons.play_circle_outline),
                       onPressed: () => playVideo(context, file)),
                   menu,
@@ -596,7 +603,7 @@ class _EpisodeTile extends StatelessWidget {
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
               children: [
-                Text('T$season E${ep.number} · ${ep.name}', style: Theme.of(context).textTheme.titleMedium),
+                Text(tr('T{0} E{1} · {2}', [season, ep.number, ep.name]), style: Theme.of(context).textTheme.titleMedium),
                 WatchHistory(lib.see(meta.id)?.seen(season, ep.number) ?? const []),
               ]),
         ),

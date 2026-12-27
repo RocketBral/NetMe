@@ -14,7 +14,9 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../core/lang.dart';
 import '../../core/library.dart';
+import '../../core/media_info.dart';
 import '../../core/player_host.dart';
 import '../../core/player_prefs.dart';
 import '../../core/subtitles.dart';
@@ -23,6 +25,7 @@ import '../../core/videos.dart';
 import '../../core/video_name.dart';
 import '../common.dart';
 import '../pick.dart';
+import 'media_info_view.dart';
 import 'panels.dart';
 import 'seek_bar.dart';
 import 'subtitle_style.dart';
@@ -37,7 +40,7 @@ Future<void> playVideo(BuildContext context, VideoFile file, {bool fromStart = f
           builder: (_) => PlayerPage(at < 0 ? [file] : list, max(0, at), fromStart: fromStart)));
 }
 
-enum _Panel { tracks, browser, speed, work, fit, menu, subtitle, step, decoder, bar, keys }
+enum _Panel { tracks, browser, speed, work, fit, menu, subtitle, step, decoder, bar, about, keys }
 
 class PlayerPage extends StatefulWidget {
   const PlayerPage(this.playlist, this.index, {super.key, this.fromStart = false});
@@ -233,8 +236,8 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (stale()) return;
     if (!ok) {
       setState(() => error = File(f.path).existsSync()
-          ? 'Este arquivo não abriu. Ele pode estar incompleto ou danificado.'
-          : 'O arquivo não está mais nesta pasta.');
+          ? tr('Este arquivo não abriu. Ele pode estar incompleto ou danificado.')
+          : tr('O arquivo não está mais nesta pasta.'));
       return;
     }
     for (final s in await compute(sidecars, f.path)) {
@@ -249,14 +252,14 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (stale()) return;
     _orient();
     setState(() => ready = true);
-    if (resume) _say(Icons.history, 'Continuando de ${clock(Duration(seconds: old.position))}');
+    if (resume) _say(Icons.history, tr('Continuando de {0}', [clock(Duration(seconds: old.position))]));
     await player.play();
     // Gravações pessoais não têm o nome enviado: só o que parece filme ou episódio.
     if (parseFile(f.path).likely) unawaited(_identify());
     await Future<void>.delayed(const Duration(seconds: 3));
     if (stale() || !tracks.any((t) => t.type == 'video')) return;
     if ((await mpv.getProperty('video-codec')).isEmpty && !stale()) {
-      _say(Icons.error_outline, 'A imagem deste vídeo usa um formato que o reprodutor não abre.', 8);
+      _say(Icons.error_outline, tr('A imagem deste vídeo usa um formato que o reprodutor não abre.'), 8);
     }
     await _checkSound(stale);
   }
@@ -275,9 +278,9 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       if (stale()) return;
       if (await silent()) continue;
       await _readTracks();
-      return _say(Icons.audiotrack, 'O som escolhido não abre aqui. Usando outra trilha.', 6);
+      return _say(Icons.audiotrack, tr('O som escolhido não abre aqui. Usando outra trilha.'), 6);
     }
-    _say(Icons.error_outline, 'O som deste vídeo usa um formato que o reprodutor não abre.', 8);
+    _say(Icons.error_outline, tr('O som deste vídeo usa um formato que o reprodutor não abre.'), 8);
   }
 
   /// Espera o motor reconhecer o arquivo e listar as trilhas.
@@ -422,12 +425,12 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     try {
       await _addSubtitle(path, null, 'select');
     } on PlatformException catch (e) {
-      _say(Icons.error_outline, e.message ?? 'Não deu para ler a legenda.');
+      _say(Icons.error_outline, tr(e.message ?? '') == '' ? tr('Não deu para ler a legenda.') : tr(e.message!));
       return;
     }
     await _readTracks();
     if (tracks.length == before) {
-      return _say(Icons.error_outline, 'O reprodutor não abre este formato de legenda.');
+      return _say(Icons.error_outline, tr('O reprodutor não abre este formato de legenda.'));
     }
     await _applyDrawing(_selected('sub'));
     _say(Icons.subtitles_outlined, p.basename(path));
@@ -555,7 +558,8 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   /// O que o botão voltar mostra depois deste painel.
   _Panel? _before(_Panel? panel) => switch (panel) {
         _Panel.browser => _Panel.tracks,
-        _Panel.subtitle || _Panel.step || _Panel.decoder || _Panel.bar || _Panel.keys => _Panel.menu,
+        _Panel.subtitle || _Panel.step || _Panel.decoder || _Panel.bar || _Panel.about || _Panel.keys =>
+          _Panel.menu,
         _ => null,
       };
 
@@ -669,7 +673,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     }
     final x = _tapAt.dx / width;
     if (x < .35) {
-      _skip(-prefs.step);
+      _skip(-prefs.back);
     } else if (x > .65) {
       _skip(prefs.step);
     } else {
@@ -753,10 +757,10 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             k.keyLabel.startsWith('Arrow'))) {
       return KeyEventResult.ignored;
     }
-    final step = keyboard.isShiftPressed ? 60 : prefs.step;
+    int step(int normal) => keyboard.isShiftPressed ? 60 : normal;
     final held = switch (k) {
-      LogicalKeyboardKey.arrowRight => () => _skip(step),
-      LogicalKeyboardKey.arrowLeft => () => _skip(-step),
+      LogicalKeyboardKey.arrowRight => () => _skip(step(prefs.step)),
+      LogicalKeyboardKey.arrowLeft => () => _skip(-step(prefs.back)),
       LogicalKeyboardKey.arrowUp when _desktop => () => setVolume(_volume + .05),
       LogicalKeyboardKey.arrowDown when _desktop => () => setVolume(_volume - .05),
       LogicalKeyboardKey.period => () => _frame(1),
@@ -813,17 +817,17 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     final next = now != null
         ? null
         : back.where((t) => t.id == _lastSubtitle?.id).firstOrNull ?? back.firstOrNull;
-    if (now == null && next == null) return _say(Icons.subtitles_off_outlined, 'Este vídeo não tem legenda.');
+    if (now == null && next == null) return _say(Icons.subtitles_off_outlined, tr('Este vídeo não tem legenda.'));
     await chooseSubtitle(next);
     _say(next == null ? Icons.subtitles_off_outlined : Icons.subtitles_outlined,
-        next == null ? 'Legenda desligada' : 'Legenda ligada');
+        next == null ? tr('Legenda desligada') : tr('Legenda ligada'));
   }
 
   /// No Windows, a janela de abrir arquivos do próprio sistema.
   Future<void> _browseSubtitle() async {
     if (!_desktop) return _show(_Panel.browser);
     final f = await FilePicker.pickFile(
-        dialogTitle: 'Escolha uma legenda',
+        dialogTitle: tr('Escolha uma legenda'),
         initialDirectory: file.folder,
         type: FileType.custom,
         allowedExtensions: [for (final e in subtitleExts) e.substring(1)]);
@@ -840,13 +844,13 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       bytes = await player.screenshot();
       await mpv.setProperty('hwdec', prefs.decoder.mpv);
     }
-    if (bytes == null) return _say(Icons.error_outline, 'Não deu para capturar a tela.');
+    if (bytes == null) return _say(Icons.error_outline, tr('Não deu para capturar a tela.'));
     final when = clock(at).replaceAll(':', '-');
     try {
       await _host.savePicture(bytes, '${file.name} $when.jpg');
-      _say(Icons.photo_camera_outlined, 'Imagem salva em Imagens/NetMe');
+      _say(Icons.photo_camera_outlined, tr('Imagem salva em Imagens/NetMe'));
     } on PlatformException catch (e) {
-      _say(Icons.error_outline, e.message ?? 'Não deu para salvar a imagem.');
+      _say(Icons.error_outline, tr(e.message ?? '') == '' ? tr('Não deu para salvar a imagem.') : tr(e.message!));
     }
   }
 
@@ -899,7 +903,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       bottom: 0,
                       child: Center(
                           child: IconButton.filled(
-                              tooltip: 'Destravar a tela',
+                              tooltip: tr('Destravar a tela'),
                               iconSize: 30,
                               icon: const Icon(Icons.lock_open),
                               onPressed: () => setState(() => _locked = false)))),
@@ -1010,7 +1014,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     );
   }
 
-  static const _sampleText = 'A legenda vai aparecer assim.\nSe gostou é só voltar';
+  static String get _sampleText => tr('A legenda vai aparecer assim.\nSe gostou é só voltar');
 
   Widget _subtitles(BoxConstraints box, bool wide, double side) {
     // Longe dos botões e fora do painel, para dar para ver o efeito dos ajustes.
@@ -1136,8 +1140,8 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             const SizedBox(height: 16),
             Wrap(spacing: 12, children: [
               OutlinedButton(
-                  onPressed: () => Navigator.pop(context), child: const Text('Voltar')),
-              FilledButton(onPressed: () => _open(_index), child: const Text('Tentar de novo')),
+                  onPressed: () => Navigator.pop(context), child: Text(tr('Voltar'))),
+              FilledButton(onPressed: () => _open(_index), child: Text(tr('Tentar de novo'))),
             ]),
           ]),
         ),
@@ -1153,7 +1157,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 300),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('A seguir em $_nextIn s'),
+                Text(tr('A seguir em {0} s', [_nextIn])),
                 const SizedBox(height: 4),
                 Text(_title(widget.playlist[_index + 1]),
                     maxLines: 2,
@@ -1162,14 +1166,14 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 const SizedBox(height: 8),
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   FilledButton(
-                      onPressed: () => _open(_index + 1), child: const Text('Assistir agora')),
+                      onPressed: () => _open(_index + 1), child: Text(tr('Assistir agora'))),
                   const SizedBox(width: 8),
                   TextButton(
                       onPressed: () {
                         _nextTimer?.cancel();
                         setState(() => _nextIn = null);
                       },
-                      child: const Text('Cancelar')),
+                      child: Text(tr('Cancelar'))),
                 ]),
               ]),
             ),
@@ -1228,7 +1232,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Row(children: [
-              button(Icons.arrow_back, 'Voltar', () => Navigator.maybePop(context)),
+              button(Icons.arrow_back, tr('Voltar'), () => Navigator.maybePop(context)),
               const SizedBox(width: 4),
               Expanded(
                   child: Text(_title(file),
@@ -1236,8 +1240,8 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       overflow: TextOverflow.ellipsis,
                       style: text.titleMedium?.copyWith(color: Colors.white))),
               if (ready) ...[
-                button(Icons.subtitles_outlined, 'Áudio e legenda', () => _show(_Panel.tracks)),
-                button(Icons.more_vert, 'Mais opções', () => _show(_Panel.menu)),
+                button(Icons.subtitles_outlined, tr('Áudio e legenda'), () => _show(_Panel.tracks)),
+                button(Icons.more_vert, tr('Mais opções'), () => _show(_Panel.menu)),
               ],
             ]),
           ),
@@ -1246,10 +1250,10 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       if (ready) ...[
         Center(
           child: rest(Row(mainAxisSize: MainAxisSize.min, children: [
-            _SkipButton(-prefs.step, _skip),
+            _SkipButton(-prefs.back, _skip),
             const SizedBox(width: 20),
             button(playing ? Icons.pause_circle_filled : Icons.play_circle_fill,
-                playing ? 'Pausar' : 'Reproduzir', _toggle, size: 64),
+                playing ? tr('Pausar') : tr('Reproduzir'), _toggle, size: 64),
             const SizedBox(width: 20),
             _SkipButton(prefs.step, _skip),
           ])),
@@ -1269,7 +1273,6 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                     at: _seekTo ?? player.state.position,
                     total: player.state.duration,
                     prefs: prefs,
-                    playing: playing,
                     onStart: _scrubStart,
                     onMove: _scrubTo,
                     onEnd: _scrubEnd,
@@ -1283,20 +1286,20 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 rest(Row(children: [
                   Expanded(
                     child: Row(children: [
-                      button(Icons.skip_previous, 'Vídeo anterior',
+                      button(Icons.skip_previous, tr('Vídeo anterior'),
                           _index > 0 ? () => _open(_index - 1) : null, size: 30),
                       if (_desktop) ..._volumeControls(button, box.maxWidth),
                     ]),
                   ),
-                  button(Icons.photo_camera_outlined, 'Capturar imagem', () {
+                  button(Icons.photo_camera_outlined, tr('Capturar imagem'), () {
                     screenshot();
                     _autoHide();
                   }),
                   if (speed == 1)
-                    button(Icons.speed, 'Velocidade', () => _show(_Panel.speed))
+                    button(Icons.speed, tr('Velocidade'), () => _show(_Panel.speed))
                   else
                     Tooltip(
-                      message: 'Velocidade',
+                      message: tr('Velocidade'),
                       child: TextButton(
                           style: TextButton.styleFrom(
                               minimumSize: const Size(48, 48), padding: EdgeInsets.zero),
@@ -1305,24 +1308,24 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                               style: const TextStyle(fontWeight: FontWeight.w700))),
                     ),
                   if (_videos.canIdentify)
-                    button(Icons.album_outlined, 'Obra', () => _show(_Panel.work)),
+                    button(Icons.album_outlined, tr('Obra'), () => _show(_Panel.work)),
                   if (!_desktop)
-                    button(Icons.lock_outline, 'Travar a tela', () {
+                    button(Icons.lock_outline, tr('Travar a tela'), () {
                       setState(() {
                         _locked = true;
                         _controls = false;
                       });
                       _say(Icons.lock_outline,
-                          'Tela travada. Toque para ver o botão de destravar.');
+                          tr('Tela travada. Toque para ver o botão de destravar.'));
                     }),
-                  button(Icons.aspect_ratio, 'Preenchimento', () => _show(_Panel.fit)),
+                  button(Icons.aspect_ratio, tr('Preenchimento'), () => _show(_Panel.fit)),
                   Expanded(
                     child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                       if (_desktop)
                         button(_full ? Icons.fullscreen_exit : Icons.fullscreen,
-                            _full ? 'Sair da tela cheia' : 'Tela cheia',
+                            _full ? tr('Sair da tela cheia') : tr('Tela cheia'),
                             () => _fullScreen(!_full), size: 30),
-                      button(Icons.skip_next, 'Próximo vídeo',
+                      button(Icons.skip_next, tr('Próximo vídeo'),
                           _index < last ? () => _open(_index + 1) : null, size: 30),
                     ]),
                   ),
@@ -1345,7 +1348,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               : level < .5
                   ? Icons.volume_down
                   : Icons.volume_up,
-          _muted ? 'Ligar o som' : 'Sem som',
+          _muted ? tr('Ligar o som') : tr('Sem som'),
           _mute),
       if (width >= 760)
         SizedBox(
@@ -1361,7 +1364,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6)),
               child: Slider(
                   value: level,
-                  semanticFormatterCallback: (v) => 'Volume ${(v * 100).round()}%',
+                  semanticFormatterCallback: (v) => tr('Volume {0}%', [(v * 100).round()]),
                   onChanged: (v) {
                     setVolume(v, say: false);
                     _autoHide();
@@ -1388,7 +1391,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             await openSubtitle(f);
           }),
         ], onClose: close, onBack: back),
-      _Panel.work => PanelFrame('Obra', [
+      _Panel.work => PanelFrame(tr('Obra'), [
           WorkPanel(
             match: _matchOf(file),
             fileName: p.basename(file.path),
@@ -1401,27 +1404,28 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             },
           ),
         ], onClose: close),
-      _Panel.fit => PanelFrame('Preenchimento', [
+      _Panel.fit => PanelFrame(tr('Preenchimento'), [
           ChoicePanel([for (final f in VideoFit.values) (f, f.label, null)], prefs.fit,
               (f) => setPrefs(prefs.copyWith(fit: f))),
         ], onClose: close),
       _Panel.menu => MenuPanel([
-          (Icons.subtitles_outlined, 'Legenda', null, () => _show(_Panel.subtitle)),
-          (Icons.update, 'Avanço', '${prefs.step} s', () => _show(_Panel.step)),
-          (Icons.memory, 'Decodificador', prefs.decoder.short, () => _show(_Panel.decoder)),
-          (Icons.auto_awesome, 'Efeito da barra', prefs.bar.label, () => _show(_Panel.bar)),
+          (Icons.subtitles_outlined, tr('Legenda'), null, () => _show(_Panel.subtitle)),
+          (Icons.update, tr('Avanço'), StepPanel.label(prefs), () => _show(_Panel.step)),
+          (Icons.auto_awesome, tr('Efeito da barra'), prefs.bar.label, () => _show(_Panel.bar)),
+          (Icons.memory, tr('Decodificador'), prefs.decoder.short, () => _show(_Panel.decoder)),
+          (Icons.info_outline, tr('Sobre a mídia'), null, () => _show(_Panel.about)),
           // Nos tablets o Android novo ignora o pedido de girar.
           if (!_desktop && MediaQuery.sizeOf(context).shortestSide < 600)
-            (Icons.screen_rotation, 'Girar a tela', null, () {
+            (Icons.screen_rotation, tr('Girar a tela'), null, () {
               _show(null);
               _rotate();
             }),
           if (_desktop)
-            (Icons.keyboard_outlined, 'Atalhos do teclado', null, () => _show(_Panel.keys)),
+            (Icons.keyboard_outlined, tr('Atalhos do teclado'), null, () => _show(_Panel.keys)),
         ]),
-      _Panel.keys => PanelFrame('Atalhos do teclado', [KeysPanel(prefs.step)],
+      _Panel.keys => PanelFrame(tr('Atalhos do teclado'), [KeysPanel(prefs.back, prefs.step)],
           onClose: close, onBack: back),
-      _Panel.subtitle => PanelFrame('Legenda', [
+      _Panel.subtitle => PanelFrame(tr('Legenda'), [
           SubtitlePanel(
             track: _selected('sub'),
             delay: subtitleDelay,
@@ -1435,12 +1439,20 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             },
           ),
         ], onClose: close, onBack: back),
-      _Panel.step => PanelFrame('Avançar e voltar', [
-          StepPanel(prefs.step, (v) => setPrefs(prefs.copyWith(step: v))),
+      _Panel.step => PanelFrame(tr('Avançar e voltar'), [
+          StepPanel(prefs, setPrefs),
         ], onClose: close, onBack: back),
-      _Panel.bar => PanelFrame('Efeito da barra', [BarPanel(prefs, setPrefs)],
+      _Panel.about => PanelFrame(tr('Sobre a mídia'), [
+          FutureBuilder(
+            // Outro vídeo, outra leitura.
+            key: ValueKey(file.path),
+            future: MediaInfo.of(mpv),
+            builder: (_, s) => MediaInfoView(file, s.data),
+          ),
+        ], onClose: close, onBack: back),
+      _Panel.bar => PanelFrame(tr('Efeito da barra'), [BarPanel(prefs, setPrefs)],
           onClose: close, onBack: back),
-      _Panel.decoder => PanelFrame('Decodificador', [
+      _Panel.decoder => PanelFrame(tr('Decodificador'), [
           ChoicePanel([for (final d in Decoder.values) (d, d.label, d.about)], prefs.decoder,
               (d) => setPrefs(prefs.copyWith(decoder: d))),
           FutureBuilder<String>(
@@ -1452,12 +1464,12 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               padding: const EdgeInsets.all(16),
               child: Text(switch (s.data) {
                 null => '',
-                '' || 'no' => 'Em uso agora: processador (SW).',
-                'mediacodec' => 'Em uso agora: chip, direto (HW+).',
-                'd3d11va' => 'Em uso agora: placa de vídeo, direto (HW+).',
-                'd3d11va-copy' => 'Em uso agora: placa de vídeo, com cópia (HW).',
-                'mediacodec-copy' => 'Em uso agora: chip, com cópia (HW).',
-                final String other => 'Em uso agora: $other.',
+                '' || 'no' => tr('Em uso agora: processador (SW).'),
+                'mediacodec' => tr('Em uso agora: chip, direto (HW+).'),
+                'd3d11va' => tr('Em uso agora: placa de vídeo, direto (HW+).'),
+                'd3d11va-copy' => tr('Em uso agora: placa de vídeo, com cópia (HW).'),
+                'mediacodec-copy' => tr('Em uso agora: chip, com cópia (HW).'),
+                final String other => tr('Em uso agora: {0}.', [other]),
               }),
             ),
           ),
@@ -1474,7 +1486,7 @@ class _SkipButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-        tooltip: '${seconds < 0 ? 'Voltar' : 'Avançar'} ${seconds.abs()} segundos',
+        tooltip: tr('{0} {1} segundos', [seconds < 0 ? tr('Voltar') : tr('Avançar'), seconds.abs()]),
         padding: const EdgeInsets.all(6),
         onPressed: () => onSkip(seconds),
         icon: SizedBox.square(

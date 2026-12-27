@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/lang.dart';
 import '../../core/player_prefs.dart';
 
 /// A legenda como aparece sobre o vídeo.
@@ -67,31 +68,31 @@ class SubtitleStyleEditor extends StatelessWidget {
               onChanged: set),
         ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      slider('Tamanho', '${(prefs.size * 100).round()}%', prefs.size, .5, 2.5, 20,
-          (v) => onChanged(prefs.copyWith(size: v))),
-      const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text('Cor da letra')),
+      Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text(tr('Cor da letra'))),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: ColorPicks(PlayerPrefs.colors, prefs.color,
             (v) => onChanged(prefs.copyWith(color: v))),
       ),
+      slider(tr('Tamanho'), '${(prefs.size * 100).round()}%', prefs.size, .5, 2.5, 20,
+          (v) => onChanged(prefs.copyWith(size: v))),
       slider(
-          'Fundo',
-          prefs.background == 0 ? 'Sem fundo' : '${(prefs.background * 100).round()}%',
+          tr('Fundo'),
+          prefs.background == 0 ? tr('Sem fundo') : '${(prefs.background * 100).round()}%',
           prefs.background,
           0,
           1,
           10,
           (v) => onChanged(prefs.copyWith(background: v))),
-      slider('Altura na tela', '${(prefs.bottom * 100).round()}%', prefs.bottom, 0, .5, 25,
+      slider(tr('Altura na tela'), '${(prefs.bottom * 100).round()}%', prefs.bottom, 0, .5, 25,
           (v) => onChanged(prefs.copyWith(bottom: v))),
       SwitchListTile(
-          title: const Text('Contorno'),
+          title: Text(tr('Contorno')),
           value: prefs.outline,
           onChanged: (v) => onChanged(prefs.copyWith(outline: v))),
       SwitchListTile(
-          title: const Text('Estilo original em legendas ASS'),
-          subtitle: const Text('Usa as cores e posições do arquivo no lugar das suas.'),
+          title: Text(tr('Estilo original em legendas ASS')),
+          subtitle: Text(tr('Usa as cores e posições do arquivo no lugar das suas.')),
           value: prefs.original,
           onChanged: (v) => onChanged(prefs.copyWith(original: v))),
     ]);
@@ -110,7 +111,7 @@ class ColorPicks extends StatelessWidget {
           Semantics(
             button: true,
             selected: selected == value,
-            label: name,
+            label: tr(name),
             child: InkResponse(
               radius: 24,
               onTap: () => onPick(value),

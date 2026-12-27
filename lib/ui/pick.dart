@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/lang.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/video_name.dart';
@@ -60,7 +61,7 @@ class _EpisodePicker extends StatelessWidget {
             child: Text(meta.title, style: Theme.of(context).textTheme.titleMedium)),
         for (final s in meta.seasons)
           ExpansionTile(
-              title: Text(s.name.isEmpty ? 'Temporada ${s.number}' : s.name),
+              title: Text(s.name.isEmpty ? tr('Temporada {0}', [s.number]) : s.name),
               children: [
                 for (final e in s.aired(DateTime.now()))
                   ListTile(

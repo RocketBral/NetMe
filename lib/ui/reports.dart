@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../core/lang.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/stats.dart';
 import 'common.dart';
+import 'segments.dart';
 import 'detail.dart';
 import 'recap.dart';
 
@@ -22,9 +24,9 @@ class _ReportsPageState extends State<ReportsPage> {
 
   String get _label => switch (_period.kind) {
         PeriodKind.semana =>
-          '${DateFormat('d MMM', 'pt_BR').format(_period.start)} a ${DateFormat('d MMM y', 'pt_BR').format(DateTime(_period.end.year, _period.end.month, _period.end.day - 1))}',
+          '${shortDay.format(_period.start)} – ${shortDate.format(DateTime(_period.end.year, _period.end.month, _period.end.day - 1))}',
         PeriodKind.mes => toBeginningOfSentenceCase(
-            DateFormat("MMMM 'de' y", 'pt_BR').format(_period.start), 'pt_BR'),
+            monthFormat.format(_period.start), Lang.now.locale),
         PeriodKind.ano => '${_period.start.year}',
       };
 
@@ -45,35 +47,30 @@ class _ReportsPageState extends State<ReportsPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 860),
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 36), children: [
-          SegmentedButton<PeriodKind>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: PeriodKind.semana, label: Text('Semana')),
-              ButtonSegment(value: PeriodKind.mes, label: Text('Mês')),
-              ButtonSegment(value: PeriodKind.ano, label: Text('Ano')),
-            ],
-            selected: {_period.kind},
-            onSelectionChanged: (v) => setState(() => _period = Period.of(
-                v.first, _period.contains(now) ? now : _period.start)),
-          ),
+          Segments([
+            Segment(PeriodKind.semana, tr('Semana')),
+            Segment(PeriodKind.mes, tr('Mês')),
+            Segment(PeriodKind.ano, tr('Ano')),
+          ], _period.kind, (v) => setState(() => _period =
+              Period.of(v, _period.contains(now) ? now : _period.start))),
           const SizedBox(height: 8),
           Row(children: [
             IconButton(
-                tooltip: 'Período anterior',
+                tooltip: tr('Período anterior'),
                 icon: const Icon(Icons.chevron_left),
                 onPressed: () => setState(() => _period = _period.previous)),
             Expanded(
                 child: Text(_label, textAlign: TextAlign.center, style: t.textTheme.titleMedium)),
             IconButton(
-                tooltip: 'Próximo período',
+                tooltip: tr('Próximo período'),
                 icon: const Icon(Icons.chevron_right),
                 onPressed: _period.contains(now)
                     ? null
                     : () => setState(() => _period = _period.following)),
           ]),
           if (s.isEmpty)
-            const EmptyState(Icons.insights_outlined, 'Nada registrado neste período',
-                'Marque um filme ou episódio com data para ver seus números aqui.')
+            EmptyState(Icons.insights_outlined, tr('Nada registrado neste período'),
+                tr('Marque um filme ou episódio com data para ver seus números aqui.'))
           else ...[
             const SizedBox(height: 12),
             Text(formatMinutes(s.minutes),
@@ -82,31 +79,31 @@ class _ReportsPageState extends State<ReportsPage> {
                 style: TextStyle(color: t.colorScheme.onSurfaceVariant)),
             const SizedBox(height: 18),
             Wrap(spacing: 32, runSpacing: 14, children: [
-              _Figure('${s.movies}', s.movies == 1 ? 'filme' : 'filmes'),
-              _Figure('${s.episodes}', s.episodes == 1 ? 'episódio' : 'episódios'),
-              _Figure('${s.rewatches}', s.rewatches == 1 ? 'reassistido' : 'reassistidos'),
+              _Figure('${s.movies}', s.movies == 1 ? tr('filme') : tr('filmes')),
+              _Figure('${s.episodes}', s.episodes == 1 ? tr('episódio') : tr('episódios')),
+              _Figure('${s.rewatches}', s.rewatches == 1 ? tr('reassistido') : tr('reassistidos')),
               _Figure('${s.longestStreak}',
-                  s.longestStreak == 1 ? 'dia seguido' : 'dias seguidos'),
+                  s.longestStreak == 1 ? tr('dia seguido') : tr('dias seguidos')),
             ]),
-            SectionTitle(_period.kind == PeriodKind.ano ? 'Tempo por mês' : 'Tempo por dia'),
+            SectionTitle(_period.kind == PeriodKind.ano ? tr('Tempo por mês') : tr('Tempo por dia')),
             _Columns(s),
-            const SectionTitle('O que mais ocupou seu tempo'),
+            SectionTitle(tr('O que mais ocupou seu tempo')),
             _Bars([
               for (final x in s.byTime.take(8))
                 (TitleText(x.title), x.minutes, () => openDetail(context, x.title.meta)),
             ]),
             if (s.byCategory.length > 1) ...[
-              const SectionTitle('Por categoria'),
+              SectionTitle(tr('Por categoria')),
               _Bars([
                 for (final e in _sorted(s.byCategory)) (Text(e.key.plural), e.value, null),
               ]),
             ],
             if (s.byService.isNotEmpty) ...[
-              const SectionTitle('Por serviço (sessões detectadas)'),
-              _Bars([for (final e in _sorted(s.byService)) (Text(e.key), e.value, null)]),
+              SectionTitle(tr('Por serviço (sessões detectadas)')),
+              _Bars([for (final e in _sorted(s.byService)) (Text(serviceName(e.key)), e.value, null)]),
             ],
             if (s.favorites.isNotEmpty) ...[
-              const SectionTitle('O que você mais gostou'),
+              SectionTitle(tr('O que você mais gostou')),
               for (final x in s.favorites.take(5))
                 _WorkTile(x.title,
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -116,24 +113,24 @@ class _ReportsPageState extends State<ReportsPage> {
                     ])),
             ],
             if (s.repeated.isNotEmpty) ...[
-              const SectionTitle('O que você repetiu'),
+              SectionTitle(tr('O que você repetiu')),
               for (final x in s.repeated.take(5))
                 _WorkTile(x.title,
                     trailing: Text(x.title.meta.isTv
-                        ? '${x.rewatches} ep. de novo'
-                        : '${x.rewatches}x de novo')),
+                        ? tr('{0} ep. de novo', [x.rewatches])
+                        : tr('{0}x de novo', [x.rewatches]))),
             ],
           ],
           if (years.isNotEmpty) ...[
-            const SectionTitle('Retrospectivas'),
+            SectionTitle(tr('Retrospectivas')),
             for (final y in years)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Card(
                   child: ListTile(
                     leading: const Icon(Icons.auto_awesome),
-                    title: Text('Seu $y'),
-                    subtitle: Text('Estilo: ${RecapStyle.of(y).label}'),
+                    title: Text(tr('Seu {0}', [y])),
+                    subtitle: Text(tr('Estilo: {0}', [RecapStyle.of(y).label])),
                     trailing: const Icon(Icons.play_arrow),
                     onTap: () => Navigator.push(
                         context,
@@ -152,10 +149,11 @@ class _ReportsPageState extends State<ReportsPage> {
       m.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
   static String _compare(int now, int before) {
-    if (before == 0) return 'Sem registros no período anterior para comparar';
+    if (before == 0) return tr('Sem registros no período anterior para comparar');
     final d = now - before;
-    if (d == 0) return 'Igual ao período anterior';
-    return '${formatMinutes(d.abs())} a ${d > 0 ? 'mais' : 'menos'} que no período anterior';
+    if (d == 0) return tr('Igual ao período anterior');
+    final gap = formatMinutes(d.abs());
+    return d > 0 ? tr('{0} a mais que no período anterior', [gap]) : tr('{0} a menos que no período anterior', [gap]);
   }
 }
 
@@ -201,13 +199,13 @@ class _Columns extends StatelessWidget {
     final top = _ceiling(values.reduce(max));
     final start = stats.period.start;
     String full(int i) => stats.period.kind == PeriodKind.ano
-        ? DateFormat('MMMM', 'pt_BR').format(DateTime(start.year, i + 1))
-        : DateFormat("EEEE, d 'de' MMMM", 'pt_BR')
+        ? dateIn('MMMM').format(DateTime(start.year, i + 1))
+        : longDay
             .format(DateTime(start.year, start.month, start.day + i));
     String tick(int i) => switch (stats.period.kind) {
-          PeriodKind.ano => DateFormat('MMM', 'pt_BR').format(DateTime(start.year, i + 1)).substring(0, 3),
+          PeriodKind.ano => dateIn('MMM').format(DateTime(start.year, i + 1)).substring(0, 3),
           PeriodKind.semana =>
-            DateFormat('EEE', 'pt_BR').format(DateTime(start.year, start.month, start.day + i)).substring(0, 3),
+            dateIn('EEE').format(DateTime(start.year, start.month, start.day + i)).substring(0, 3),
           PeriodKind.mes => i == 0 || (i + 1) % 5 == 0 ? '${i + 1}' : '',
         };
 
@@ -283,7 +281,7 @@ class _Columns extends StatelessWidget {
   }
 
   static String _axis(int m) =>
-      m % 60 == 0 ? '${m ~/ 60}h' : (m > 60 ? '${(m / 60).toStringAsFixed(1).replaceAll('.', ',')}h' : '$m min');
+      m % 60 == 0 ? '${m ~/ 60}h' : (m > 60 ? '${formatDecimal(m / 60, 1)}h' : '$m min');
 
   static int _ceiling(int m) {
     for (final h in [1, 2, 4, 6, 8, 10, 12, 16, 20, 24, 40, 60, 80, 100, 150, 200, 300, 400, 600]) {

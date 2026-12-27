@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/lang.dart';
 import '../core/models.dart';
 import 'common.dart';
 
@@ -63,15 +64,15 @@ class _RatingSheetState extends State<_RatingSheet> {
               max: 100,
               divisions: 100,
               label: '${_score ?? 50}',
-              semanticFormatterCallback: (v) => 'Nota ${v.round()} de 100',
+              semanticFormatterCallback: (v) => tr('Nota {0} de 100', [v.round()]),
               // Tocar no ponto em que ele já está não dispara o onChanged.
               onChangeStart: (v) => setState(() => _score ??= v.round()),
               onChanged: (v) => setState(() => _score = v.round()),
             ),
           ),
-          for (final (d, icon, tip) in const [
-            (-1, Icons.remove, 'Diminuir 1 ponto'),
-            (1, Icons.add, 'Aumentar 1 ponto'),
+          for (final (d, icon, tip) in [
+            (-1, Icons.remove, tr('Diminuir 1 ponto')),
+            (1, Icons.add, tr('Aumentar 1 ponto')),
           ])
             IconButton(
                 tooltip: tip,
@@ -110,15 +111,15 @@ class _RatingSheetState extends State<_RatingSheet> {
           maxLines: 3,
           minLines: 1,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-              labelText: 'Comentário (opcional)', border: OutlineInputBorder()),
+          decoration: InputDecoration(
+              labelText: tr('Comentário (opcional)'), border: OutlineInputBorder()),
         ),
         const SizedBox(height: 16),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           if (widget.current != null)
             TextButton(
                 onPressed: () => _save(Rating(widget.meta.id, widget.season)),
-                child: const Text('Remover avaliação')),
+                child: Text(tr('Remover avaliação'))),
           const SizedBox(width: 8),
           FilledButton(
               onPressed: () => _save(Rating(widget.meta.id, widget.season,
@@ -126,7 +127,7 @@ class _RatingSheetState extends State<_RatingSheet> {
                   seal: _seal,
                   markers: _markers,
                   comment: _comment.text.trim())),
-              child: const Text('Salvar')),
+              child: Text(tr('Salvar'))),
         ]),
       ]),
     );

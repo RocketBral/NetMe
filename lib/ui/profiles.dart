@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
+import '../core/lang.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/session.dart';
@@ -74,8 +75,8 @@ class ProfileButton extends StatelessWidget {
     final p = lib.profile;
     return IconButton(
         tooltip: lib.revealHidden
-            ? '${p.name}, pelo cadeado: trocar de perfil'
-            : '${p.name}: trocar de perfil',
+            ? tr('{0}, pelo cadeado: trocar de perfil', [p.name])
+            : tr('{0}: trocar de perfil', [p.name]),
         onPressed: context.read<Session>().leave,
         icon: Badge(
             isLabelVisible: lib.revealHidden,
@@ -100,7 +101,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
 
   Future<void> _tap(Profile p) async {
     final session = context.read<Session>();
-    if (!await unlock(context, p.id, _managing ? 'Editar ${p.name}' : 'Entrar em ${p.name}')) return;
+    if (!await unlock(context, p.id, _managing ? tr('Editar {0}', [p.name]) : tr('Entrar em {0}', [p.name]))) return;
     if (!mounted) return;
     _managing ? _edit(p) : await session.enter(p.id);
   }
@@ -146,7 +147,13 @@ class _ProfilesPageState extends State<ProfilesPage> {
           ),
         );
 
-    return Scaffold(
+    return PopScope(
+      // Voltar sai do gerenciamento antes de sair do app.
+      canPop: !_managing,
+      onPopInvokedWithResult: (did, _) {
+        if (!did) setState(() => _managing = false);
+      },
+      child: Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -162,7 +169,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
                       semanticsLabel: 'NetMe',
                       colorFilter: ColorFilter.mode(t.colorScheme.primary, BlendMode.srcIn)),
                   const SizedBox(height: 28),
-                  Text(_managing ? 'Gerenciar perfis' : 'Quem está assistindo?',
+                  Text(_managing ? tr('Gerenciar perfis') : tr('Quem está assistindo?'),
                       textAlign: TextAlign.center,
                       style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
                 ]),
@@ -206,17 +213,18 @@ class _ProfilesPageState extends State<ProfilesPage> {
                                     borderRadius: BorderRadius.circular(size * .1)),
                                 child: Icon(Icons.add,
                                     size: size * .45, color: t.colorScheme.onSurfaceVariant)),
-                            'Adicionar',
+                            tr('Adicionar'),
                             () => _edit(null)),
                     ]),
               ),
               const SizedBox(height: 32),
               OutlinedButton(
                   onPressed: () => setState(() => _managing = !_managing),
-                  child: Text(_managing ? 'Concluir' : 'Gerenciar perfis')),
+                  child: Text(_managing ? tr('Concluir') : tr('Gerenciar perfis'))),
             ]),
           ),
         ),
+      ),
       ),
     );
   }
@@ -321,7 +329,7 @@ class _LockDragState extends State<_LockDrag> {
       : Semantics(
           // Quem usa leitor de tela não consegue arrastar.
           customSemanticsActions: {
-            const CustomSemanticsAction(label: 'Entrar pelo cadeado'): widget.onLock,
+            CustomSemanticsAction(label: tr('Entrar pelo cadeado')): widget.onLock,
           },
           child: GestureDetector(
             onLongPressStart: _start,
@@ -360,7 +368,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   Future<void> _save() => guard(context, () async {
         final name = _name.text.trim();
-        if (name.isEmpty) throw const FormatException('Dê um nome ao perfil.');
+        if (name.isEmpty) throw FormatException(tr('Dê um nome ao perfil.'));
         await _lib.saveProfile(_old?.id, name, _avatar, _color.toARGB32());
         if (mounted) Navigator.pop(context);
       });
@@ -368,8 +376,8 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   Future<void> _delete(Profile p) async {
     final session = context.read<Session>();
     final nav = Navigator.of(context);
-    if (!await confirm(context, 'Excluir "${p.name}"?',
-        'A lista, as notas e as datas deste perfil serão apagadas em todos os aparelhos da conta, com os títulos ocultos que houver. Não dá para desfazer.', 'Excluir')) {
+    if (!await confirm(context, tr('Excluir "{0}"?', [p.name]),
+        tr('A lista, as notas e as datas deste perfil serão apagadas em todos os aparelhos da conta, com os títulos ocultos que houver. Não dá para desfazer.'), tr('Excluir'))) {
       return;
     }
     final using = session.entered && _lib.profile.id == p.id;
@@ -383,7 +391,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     final p = _old;
     final lock = p == null ? null : lib.locks.get(p.id);
     return Scaffold(
-      appBar: AppBar(title: Text(p == null ? 'Novo perfil' : 'Editar perfil')),
+      appBar: AppBar(title: Text(p == null ? tr('Novo perfil') : tr('Editar perfil'))),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
@@ -393,7 +401,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 maxLength: 20,
                 decoration:
                     InputDecoration(
-                    labelText: 'Nome',
+                    labelText: tr('Nome'),
                     border: const OutlineInputBorder(),
                     focusedBorder: focusedBorder(context))),
             const SizedBox(height: 8),
@@ -402,7 +410,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 Semantics(
                   button: true,
                   selected: _avatar == i,
-                  label: 'Ícone ${i + 1}',
+                  label: tr('Ícone {0}', [i + 1]),
                   child: InkWell(
                     onTap: () => setState(() => _avatar = i),
                     borderRadius: BorderRadius.circular(12),
@@ -419,17 +427,17 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                   ),
                 ),
             ]),
-            const SectionTitle('Cor'),
+            SectionTitle(tr('Cor')),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (name, color) in avatarColors)
                 Semantics(
                   button: true,
                   selected: _color == color,
-                  label: name,
+                  label: tr(name),
                   excludeSemantics: true,
                   onTap: () => setState(() => _color = color),
                   child: Tooltip(
-                    message: name,
+                    message: tr(name),
                     child: InkWell(
                       onTap: () => setState(() => _color = color),
                       customBorder: const CircleBorder(),
@@ -458,24 +466,24 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
             Align(
                 alignment: Alignment.centerLeft,
                 child: FilledButton(
-                    onPressed: _save, child: Text(p == null ? 'Criar perfil' : 'Salvar'))),
+                    onPressed: _save, child: Text(p == null ? tr('Criar perfil') : tr('Salvar')))),
             if (p != null) ...[
-              const SectionTitle('Bloqueio'),
+              SectionTitle(tr('Bloqueio')),
               Card(
                 child: Column(children: [
                   ListTile(
                       leading: Icon(lock == null ? Icons.lock_open : Icons.lock),
                       title: Text(lock == null
-                          ? 'Definir PIN ou senha'
+                          ? tr('Definir PIN ou senha')
                           : lock.pin
-                              ? 'Trocar o PIN'
-                              : 'Trocar a senha'),
+                              ? tr('Trocar o PIN')
+                              : tr('Trocar a senha')),
                       onTap: () => setLock(context, p.id)),
                   BioSwitch(p.id),
                   if (lock != null)
                     ListTile(
                         leading: const Icon(Icons.no_encryption_outlined),
-                        title: const Text('Remover o bloqueio'),
+                        title: Text(tr('Remover o bloqueio')),
                         onTap: () => lib.locks.remove(p.id)),
                 ]),
               ),
@@ -485,7 +493,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
                         icon: const Icon(Icons.delete_outline),
-                        label: const Text('Excluir perfil'),
+                        label: Text(tr('Excluir perfil')),
                         onPressed: () => _delete(p))),
               ],
             ],
@@ -499,7 +507,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 /// Editar o perfil em uso, conferindo o bloqueio antes.
 Future<void> editCurrentProfile(BuildContext context) async {
   final p = context.read<Library>().profile;
-  if (!await unlock(context, p.id, 'Editar ${p.name}') || !context.mounted) return;
+  if (!await unlock(context, p.id, tr('Editar {0}', [p.name])) || !context.mounted) return;
   await Navigator.push(
       context, MaterialPageRoute<void>(builder: (_) => ProfileEditPage(p.id)));
 }

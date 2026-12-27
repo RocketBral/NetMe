@@ -3,13 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
+import '../core/lang.dart';
 import '../core/models.dart';
 import '../core/player_host.dart';
 import '../core/video_name.dart';
 import '../core/videos.dart';
+import 'back_steps.dart';
 import 'common.dart';
 import 'detail.dart';
 import 'pick.dart';
+import 'player/media_info_view.dart';
 import 'player/player_page.dart';
 import 'player/player_settings.dart';
 import 'player/seek_bar.dart';
@@ -21,8 +24,16 @@ class VideosPage extends StatefulWidget {
   State<VideosPage> createState() => _VideosPageState();
 }
 
-class _VideosPageState extends State<VideosPage> {
+class _VideosPageState extends State<VideosPage> with BackStep {
   final _text = TextEditingController();
+
+  /// Voltar fecha a busca antes de sair da aba.
+  @override
+  bool stepBack() {
+    if (_text.text.isEmpty) return false;
+    setState(_text.clear);
+    return true;
+  }
 
   @override
   void initState() {
@@ -33,7 +44,7 @@ class _VideosPageState extends State<VideosPage> {
 
   Future<void> _openFile() async {
     final f = await FilePicker.pickFile(
-        dialogTitle: 'Escolha um vídeo',
+        dialogTitle: tr('Escolha um vídeo'),
         type: FileType.custom,
         allowedExtensions: [for (final e in videoExts) e.substring(1)]);
     if (f?.path case final String path when mounted) {
@@ -51,9 +62,9 @@ class _VideosPageState extends State<VideosPage> {
   Widget build(BuildContext context) {
     final videos = context.watch<Videos>();
     if (!videos.access) {
-      return EmptyState(Icons.folder_off_outlined, 'Falta autorizar o acesso aos arquivos',
-          'Para achar seus vídeos e as legendas ao lado deles, o Android pede a permissão "Acesso a todos os arquivos". O NetMe só lê vídeos e legendas, e nada sai do aparelho.',
-          action: FilledButton(onPressed: videos.askAccess, child: const Text('Autorizar')));
+      return EmptyState(Icons.folder_off_outlined, tr('Falta autorizar o acesso aos arquivos'),
+          tr('Para achar seus vídeos e as legendas ao lado deles, o Android pede a permissão "Acesso a todos os arquivos". O NetMe só mexe em um vídeo quando você manda renomear ou apagar, e nada sai do aparelho.'),
+          action: FilledButton(onPressed: videos.askAccess, child: Text(tr('Autorizar'))));
     }
     final all = videos.files;
     final q = normalize(_text.text);
@@ -84,13 +95,13 @@ class _VideosPageState extends State<VideosPage> {
                     constraints: const BoxConstraints(maxWidth: 640),
                     child: SearchBar(
                       controller: _text,
-                      hintText: 'Buscar nos seus vídeos',
+                      hintText: tr('Buscar nos seus vídeos'),
                       leading: const Padding(
                           padding: EdgeInsets.only(left: 8, right: 4), child: Icon(Icons.search)),
                       trailing: [
                         if (q.isNotEmpty)
                           IconButton(
-                              tooltip: 'Limpar',
+                              tooltip: tr('Limpar'),
                               icon: const Icon(Icons.close),
                               onPressed: () => setState(_text.clear)),
                       ],
@@ -102,16 +113,16 @@ class _VideosPageState extends State<VideosPage> {
               ),
               if (PlayerHost.desktop) ...[
                 IconButton(
-                    tooltip: 'Abrir um arquivo',
+                    tooltip: tr('Abrir um arquivo'),
                     icon: const Icon(Icons.file_open_outlined),
                     onPressed: _openFile),
                 IconButton(
-                    tooltip: 'Procurar de novo',
+                    tooltip: tr('Procurar de novo'),
                     icon: const Icon(Icons.refresh),
                     onPressed: videos.refresh),
               ],
               IconButton(
-                  tooltip: 'Onde procurar',
+                  tooltip: tr('Onde procurar'),
                   icon: const Icon(Icons.folder_outlined),
                   onPressed: () => openFolders(context)),
             ]),
@@ -119,10 +130,10 @@ class _VideosPageState extends State<VideosPage> {
         ),
         if (q.isNotEmpty)
           found.isEmpty
-              ? const SliverFillRemaining(
+              ? SliverFillRemaining(
                   hasScrollBody: false,
-                  child: EmptyState(Icons.search_off, 'Nenhum vídeo encontrado',
-                      'A busca olha o nome do arquivo e o título ligado a ele.'))
+                  child: EmptyState(Icons.search_off, tr('Nenhum vídeo encontrado'),
+                      tr('A busca olha o nome do arquivo e o título ligado a ele.')))
               : SliverList.builder(
                   itemCount: found.length, itemBuilder: (_, i) => VideoTile(found[i]))
         else if (!videos.scanned)
@@ -133,21 +144,21 @@ class _VideosPageState extends State<VideosPage> {
               hasScrollBody: false,
               child: EmptyState(
                   Icons.video_library_outlined,
-                  'Nenhum vídeo por aqui',
+                  tr('Nenhum vídeo por aqui'),
                   PlayerHost.desktop
-                      ? 'Escolha as pastas em que você guarda filmes e séries.'
+                      ? tr('Escolha as pastas em que você guarda filmes e séries.')
                       : videos.chosen == null
-                      ? 'Copie vídeos para o aparelho e puxe esta tela para baixo.'
-                      : 'As pastas escolhidas não têm vídeos.',
+                      ? tr('Copie vídeos para o aparelho e puxe esta tela para baixo.')
+                      : tr('As pastas escolhidas não têm vídeos.'),
                   action: videos.chosen == null && !PlayerHost.desktop
                       ? null
                       : OutlinedButton(
                           onPressed: () => openFolders(context),
-                          child: const Text('Mudar as pastas'))))
+                          child: Text(tr('Mudar as pastas')))))
         else ...[
           if (started.isNotEmpty) ...[
-            const SliverPadding(
-                padding: side, sliver: SliverToBoxAdapter(child: SectionTitle('Continuar'))),
+            SliverPadding(
+                padding: side, sliver: SliverToBoxAdapter(child: SectionTitle(tr('Continuar')))),
             SliverToBoxAdapter(
               child: SizedBox(
                 height: 112 + MediaQuery.textScalerOf(context).scale(40),
@@ -161,8 +172,8 @@ class _VideosPageState extends State<VideosPage> {
               ),
             ),
           ],
-          const SliverPadding(
-              padding: side, sliver: SliverToBoxAdapter(child: SectionTitle('Pastas'))),
+          SliverPadding(
+              padding: side, sliver: SliverToBoxAdapter(child: SectionTitle(tr('Pastas')))),
           SliverList.builder(
             itemCount: names.length,
             itemBuilder: (_, i) => ListTile(
@@ -297,11 +308,11 @@ class VideoTile extends StatelessWidget {
               const SizedBox(height: 4),
               Row(children: [
                 if (m != null && m.seen) ...[
-                  Icon(Icons.check_circle, size: 15, color: t.colorScheme.onSurfaceVariant, semanticLabel: 'Visto'),
+                  Icon(Icons.check_circle, size: 15, color: t.colorScheme.onSurfaceVariant, semanticLabel: tr('Visto')),
                   const SizedBox(width: 5),
                 ],
                 Flexible(
-                    child: Text(m?.label ?? 'Sem título ligado',
+                    child: Text(m?.label ?? tr('Sem título ligado'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: t.textTheme.bodySmall
@@ -310,26 +321,131 @@ class VideoTile extends StatelessWidget {
             ]),
           ),
           PopupMenuButton<void>(
-            tooltip: 'Opções do vídeo',
+            tooltip: tr('Opções do vídeo'),
             itemBuilder: (_) => [
               if (x != null && x.resumable)
                 PopupMenuItem(
                     onTap: () => playVideo(context, file, fromStart: true),
-                    child: const Text('Assistir do começo')),
+                    child: Text(tr('Assistir do começo'))),
               PopupMenuItem(
                   onTap: () => linkVideo(context, file),
-                  child: Text(m == null ? 'Ligar a um título' : 'Ligar a outro título')),
+                  child: Text(m == null ? tr('Ligar a um título') : tr('Ligar a outro título'))),
               if (m != null) ...[
                 PopupMenuItem(
-                    onTap: () => videos.unlink(file), child: const Text('Desligar do título')),
+                    onTap: () => videos.unlink(file), child: Text(tr('Desligar do título'))),
                 PopupMenuItem(
                     onTap: () => openDetail(context, m.title.meta),
-                    child: const Text('Ver o título')),
+                    child: Text(tr('Ver o título'))),
               ],
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute<void>(builder: (_) => MediaInfoPage(file))),
+                  child: Text(tr('Sobre a mídia'))),
+              PopupMenuItem(
+                  onTap: () => renameVideo(context, file), child: Text(tr('Renomear'))),
+              PopupMenuItem(
+                  onTap: () => deleteVideo(context, file), child: Text(tr('Apagar'))),
             ],
           ),
         ]),
       ),
     );
   }
+}
+
+Future<void> renameVideo(BuildContext context, VideoFile file) async {
+  final videos = context.read<Videos>();
+  final messenger = ScaffoldMessenger.of(context);
+  final name = await showDialog<String>(context: context, builder: (_) => _RenameDialog(file));
+  if (name == null || !context.mounted) return;
+  final done = await guard(context, () => videos.rename(file, name));
+  if (done != null && done.path != file.path) {
+    messenger.showSnackBar(SnackBar(content: Text(tr('Vídeo renomeado.'))));
+  }
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog(this.file);
+  final VideoFile file;
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final _text = TextEditingController(text: widget.file.name)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.file.name.length);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(tr('Renomear vídeo')),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+            controller: _text,
+            autofocus: true,
+            minLines: 1,
+            maxLines: 3,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (v) => Navigator.pop(context, v),
+            decoration: InputDecoration(
+                suffixText: p.extension(widget.file.path),
+                helperText: tr('As legendas com o mesmo nome mudam junto.'),
+                helperMaxLines: 2,
+                border: const OutlineInputBorder(),
+                focusedBorder: focusedBorder(context)),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancelar'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, _text.text), child: Text(tr('Renomear'))),
+        ],
+      );
+}
+
+Future<void> deleteVideo(BuildContext context, VideoFile file) async {
+  final videos = context.read<Videos>();
+  final messenger = ScaffoldMessenger.of(context);
+  final subs = Videos.subtitlesOf(file).length;
+  var also = true;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, set) => AlertDialog(
+        title: Text(tr('Apagar este vídeo?')),
+        scrollable: true,
+        content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(p.basename(file.path), style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          Text(PlayerHost.desktop
+              ? tr('O arquivo vai para a Lixeira do Windows. O que você já marcou como visto continua registrado.')
+              : tr('O arquivo sai do aparelho e não dá para desfazer. O que você já marcou como visto continua registrado.')),
+          if (subs > 0)
+            CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(subs == 1 ? tr('Apagar também a legenda dele') : tr('Apagar também as {0} legendas dele', [subs])),
+                value: also,
+                onChanged: (v) => set(() => also = v!)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancelar'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Apagar'))),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final done = await guard(context, () async {
+    await videos.delete(file, subtitles: also);
+    return true;
+  });
+  if (done == true) messenger.showSnackBar(SnackBar(content: Text(tr('Vídeo apagado.'))));
 }

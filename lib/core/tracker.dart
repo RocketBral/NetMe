@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
+import 'lang.dart';
 import 'library.dart';
 import 'look_up.dart';
 import 'models.dart';
@@ -74,7 +75,41 @@ String textsLabel(List<String> texts) {
   if (p.season == null) return texts.join(' · ');
   final names = texts.where((t) => !_seasonEpisode.any((r) => r.hasMatch(t)));
   if (names.isEmpty) return texts.join(' · ');
-  return '${names.join(' · ')} · T${p.season} E${p.episode}';
+  return tr('{0} · T{1} E{2}', [names.join(' · '), p.season, p.episode]);
+}
+
+/// Só o episódio, quando o player não diz a série: "T1 E8 · Game Over".
+String episodeLabel(List<String> texts) {
+  final p = parseTexts(texts);
+  var name = '';
+  for (final t in texts) {
+    final m = _seasonEpisode.map((r) => r.firstMatch(t)).nonNulls.firstOrNull;
+    final rest = (m == null ? t : t.substring(m.end))
+        .replaceFirst(RegExp(r'^[\s|:.\-–•]+'), '')
+        .trim();
+    if (rest.length > name.length) name = rest;
+  }
+  return [tr('T{0} E{1}', [p.season, p.episode]), if (name.isNotEmpty) name].join(' · ');
+}
+
+/// Séries suas que podem ser a de uma sessão sem nome: têm esse episódio, e
+/// primeiro vêm as que você está vendo.
+List<Work> candidates(Library lib, Detection d) {
+  final p = parseTexts(d.texts);
+  if (!p.noShow) return const [];
+  int order(Work t) => switch (t.status) {
+        Status.assistindo => 0,
+        Status.querVer => 1,
+        _ => 2,
+      };
+  DateTime last(Work t) =>
+      t.lastWatched ?? DateTime.fromMillisecondsSinceEpoch(t.entry.addedAt);
+  return [
+    for (final t in lib.titles)
+      if (t.meta.isTv && order(t) < 2 && t.meta.episode(p.season!, p.episode!) != null)
+        if (t.timesSeen(p.season!, p.episode!) == 0) t,
+  ]..sort((a, b) =>
+      order(a) != order(b) ? order(a) - order(b) : last(b).compareTo(last(a)));
 }
 
 class Match {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/lang.dart';
 import '../core/library.dart';
 import 'common.dart';
 import 'detail.dart';
@@ -16,7 +17,7 @@ class HiddenPage extends StatelessWidget {
     final items = lib.hiddenTitles.toList()
       ..sort((a, b) => a.meta.title.compareTo(b.meta.title));
     return Scaffold(
-      appBar: AppBar(title: const Text('Títulos ocultos')),
+      appBar: AppBar(title: Text(tr('Títulos ocultos'))),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
@@ -25,28 +26,30 @@ class HiddenPage extends StatelessWidget {
               child: Column(children: [
                 BioSwitch(lib.vaultId),
                 ListTile(
-                    title: const Text('Trocar o PIN ou a senha do cadeado'),
+                    title: Text(tr('Trocar o PIN ou a senha do cadeado')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => setLock(context, lib.vaultId)),
               ]),
             ),
-            SectionTitle(items.length == 1 ? '1 título' : '${items.length} títulos',
+            SectionTitle(items.length == 1 ? tr('1 título') : tr('{0} títulos', [items.length]),
                 trailing: items.isEmpty
                     ? null
                     : TextButton(
                         onPressed: () async {
                           if (await confirm(
                               context,
-                              'Mostrar todos para sempre?',
-                              '${items.length == 1 ? 'O título volta' : 'Os ${items.length} títulos voltam'} a aparecer no acesso normal, nos relatórios e na retrospectiva.',
-                              'Mostrar todos')) {
+                              tr('Mostrar todos para sempre?'),
+                              items.length == 1
+                                  ? tr('O título volta a aparecer no acesso normal, nos relatórios e na retrospectiva.')
+                                  : tr('Os {0} títulos voltam a aparecer no acesso normal, nos relatórios e na retrospectiva.', [items.length]),
+                              tr('Mostrar todos'))) {
                             await lib.hide(items, false);
                           }
                         },
-                        child: const Text('Mostrar todos para sempre'))),
+                        child: Text(tr('Mostrar todos para sempre')))),
             if (items.isEmpty)
-              const EmptyState(Icons.lock_open, 'Nenhum título oculto',
-                  'Para ocultar um, abra a página dele e use o menu de três pontinhos.'),
+              EmptyState(Icons.lock_open, tr('Nenhum título oculto'),
+                  tr('Para ocultar um, abra a página dele e use o menu de três pontinhos.')),
             for (final t in items)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -54,7 +57,7 @@ class HiddenPage extends StatelessWidget {
                 title: Text(t.meta.title),
                 subtitle: Text(t.status.label),
                 trailing: TextButton(
-                    onPressed: () => lib.hide([t], false), child: const Text('Tirar daqui')),
+                    onPressed: () => lib.hide([t], false), child: Text(tr('Tirar daqui'))),
                 onTap: () => openDetail(context, t.meta),
               ),
           ]),

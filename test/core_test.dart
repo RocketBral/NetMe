@@ -172,6 +172,47 @@ void main() {
     expect(told, greaterThan(0));
   });
 
+  test('sem guardar capas, nada fica no aparelho', () async {
+    var asked = 0;
+    final covers = Covers(Directory('${dir.path}/sem'), client: MockClient((_) async {
+      asked++;
+      return http.Response.bytes(List.filled(2000, 7), 200);
+    }));
+    final lib = Library(await Store.open('${dir.path}/sem.db'), covers);
+    final m = Meta(tmdbId: 9, isTv: false, title: 'A', originalTitle: 'A', fetchedAt: 1, poster: '/a.jpg');
+    await lib.store.setLocal('keepCovers', '0');
+    await lib.edit(m, (e) => e.copyWith(wish: true));
+    await lib.ensureCovers();
+    expect((asked, covers.size), (0, 0));
+    await lib.store.setLocal('keepCovers', null);
+    await lib.ensureCovers();
+    expect(covers.size, 2000);
+    await covers.clear();
+    expect(covers.size, 0);
+  });
+
+  test('apagar tudo deixa o app como novo', () async {
+    final lib = await open();
+    await lib.watch(movie, [(0, 0)], DateTime(2026));
+    await lib.store.setLocal('theme', 'dark');
+    await lib.wipe();
+    expect((lib.titles.length, lib.store.local('theme'), lib.profiles.length), (0, null, 1));
+    // E continua funcionando.
+    await lib.watch(movie, [(0, 0)], DateTime(2026));
+    expect(lib.titles, hasLength(1));
+  });
+
+  test('selo automático: no episódio, e na obra só se foi toda detectada', () async {
+    final lib = await open();
+    final m = show(airYears: const [2020]);
+    await lib.watch(m, [(1, 1)], DateTime(2026), auto: true);
+    expect((lib.find(m.id)!.autoSeen(1, 1), lib.find(m.id)!.allAuto), (true, false));
+    await lib.watch(m, [(1, 2)], DateTime(2026));
+    expect((lib.find(m.id)!.autoSeen(1, 2), lib.find(m.id)!.allAuto), (false, false));
+    await lib.watch(m, [(1, 2)], DateTime(2026, 2), auto: true);
+    expect(lib.find(m.id)!.allAuto, isTrue);
+  });
+
   test('nome da capa nunca sai da pasta', () {
     final c = Covers(Directory('${dir.path}/capas'));
     expect(c.file('../../fora').parent.path, c.dir.path);
@@ -556,6 +597,16 @@ void main() {
       expect((m.title.id, m.season, m.episode), ('tv:1', 1, 7));
       expect(lib.find('tv:1')!.timesSeen(1, 7), 0);
       expect(suggest(lib, Detection('', 'Disney+', d.texts, d.start, 45)), isNull);
+    });
+
+    test('sem o nome da série, mostra o do episódio e sugere as que você vê', () async {
+      final lib = await open();
+      final m = show();
+      await lib.watch(m, [(1, 1)], DateTime(2026));
+      const texts = ['T1:E2 Game Over'];
+      expect(episodeLabel(texts), 'T1 E2 · Game Over');
+      final d = Detection('d', 'Netflix', texts, DateTime(2026), 52);
+      expect(candidates(lib, d).map((t) => t.id), [m.id]);
     });
 
     test('pausar e voltar soma os pedaços até marcar como visto', () async {

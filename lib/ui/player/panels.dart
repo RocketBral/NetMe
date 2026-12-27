@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/lang.dart';
 import '../../core/player_prefs.dart';
 import '../../core/subtitles.dart';
 import '../../core/video_name.dart';
@@ -25,7 +26,7 @@ class PanelFrame extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
           child: Row(children: [
             if (onBack != null)
-              IconButton(tooltip: 'Voltar', icon: const Icon(Icons.arrow_back), onPressed: onBack)
+              IconButton(tooltip: tr('Voltar'), icon: const Icon(Icons.arrow_back), onPressed: onBack)
             else
               const SizedBox(width: 12),
             Expanded(
@@ -33,7 +34,7 @@ class PanelFrame extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium)),
-            IconButton(tooltip: 'Fechar', icon: const Icon(Icons.close), onPressed: onClose),
+            IconButton(tooltip: tr('Fechar'), icon: const Icon(Icons.close), onPressed: onClose),
           ]),
         ),
         Flexible(
@@ -69,25 +70,26 @@ class MenuPanel extends StatelessWidget {
 
 /// O que cada tecla faz, no computador.
 class KeysPanel extends StatelessWidget {
-  const KeysPanel(this.step, {super.key});
+  const KeysPanel(this.back, this.step, {super.key});
+  final int back;
   final int step;
 
   @override
   Widget build(BuildContext context) => Column(children: [
         for (final (keys, what) in [
-          ('Espaço ou clique', 'Pausar e continuar'),
-          ('F ou clique duplo', 'Tela cheia'),
-          ('← →', 'Voltar e avançar $step s'),
-          ('Shift + ← →', 'Voltar e avançar 1 min'),
-          ('↑ ↓ ou roda do mouse', 'Volume'),
-          ('M', 'Sem som'),
-          ('L', 'Ligar e desligar a legenda'),
-          (', e .', 'Um quadro para trás ou para a frente'),
-          ('[ e ]', 'Mais devagar, mais rápido'),
-          ('P e N', 'Vídeo anterior e próximo'),
-          ('S', 'Capturar imagem'),
-          ('Home', 'Voltar ao começo'),
-          ('Esc', 'Sair da tela cheia ou do vídeo'),
+          (tr('Espaço ou clique'), tr('Pausar e continuar')),
+          (tr('F ou clique duplo'), tr('Tela cheia')),
+          ('← →', tr('Voltar {0} s e avançar {1} s', [back, step])),
+          ('Shift + ← →', tr('Voltar e avançar 1 min')),
+          (tr('↑ ↓ ou roda do mouse'), tr('Volume')),
+          ('M', tr('Sem som')),
+          ('L', tr('Ligar e desligar a legenda')),
+          (',  .', tr('Um quadro para trás ou para a frente')),
+          ('[  ]', tr('Mais devagar, mais rápido')),
+          ('P  N', tr('Vídeo anterior e próximo')),
+          ('S', tr('Capturar imagem')),
+          ('Home', tr('Voltar ao começo')),
+          ('Esc', tr('Sair da tela cheia ou do vídeo')),
         ])
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -110,6 +112,40 @@ class _Heading extends StatelessWidget {
       child: Text(text,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant)));
+}
+
+/// Botão de pontas redondas: cheio quando [on], só o contorno quando não.
+class Pill extends StatelessWidget {
+  const Pill(this.text, {super.key, required this.on, this.onTap});
+  final String text;
+  final bool on;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final child = Text(text, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w600));
+    const size = Size(0, 40);
+    return on
+        ? FilledButton(
+            style: FilledButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: size,
+                shape: const StadiumBorder(),
+                // Branco no escuro, preto no claro.
+                backgroundColor: c.onSurface,
+                foregroundColor: c.surface),
+            onPressed: onTap,
+            child: child)
+        : OutlinedButton(
+            style: OutlinedButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: size,
+                shape: const StadiumBorder(),
+                side: BorderSide(color: c.outline)),
+            onPressed: onTap,
+            child: child);
+  }
 }
 
 /// Um valor em destaque entre os botões de menos e mais, de passo largo e fino.
@@ -140,17 +176,11 @@ class Nudger extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3),
             child: Semantics(
-              label: '$label ${d < 0 ? 'menos' : 'mais'} ${format(d.abs())}',
+              label: d < 0 ? tr('{0} menos {1}', [label, format(d.abs())]) : tr('{0} mais {1}', [label, format(d.abs())]),
               excludeSemantics: true,
               button: true,
-              child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(0, 44),
-                      side: BorderSide(color: c.outline),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-                  onPressed: onStep == null ? null : () => onStep!(d),
-                  child: Text('${d < 0 ? '−' : '+'}${format(d.abs())}', maxLines: 1)),
+              child: Pill('${d < 0 ? '−' : '+'}${format(d.abs())}',
+                  on: true, onTap: onStep == null ? null : () => onStep!(d)),
             ),
           ),
         );
@@ -166,24 +196,35 @@ class Nudger extends StatelessWidget {
             ])),
           ),
           IconButton(
-              tooltip: '$label: voltar ao original',
+              tooltip: tr('{0}: voltar ao original', [label]),
               icon: const Icon(Icons.restart_alt),
               onPressed: onReset),
         ]),
         Row(children: [
           step(-big),
           step(-small),
-          Expanded(
-            flex: 1,
+          Container(
+            width: 68,
+            height: 68,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            padding: const EdgeInsets.all(7),
+            alignment: Alignment.center,
+            decoration:
+                BoxDecoration(shape: BoxShape.circle, border: Border.all(color: c.outline)),
             child: Semantics(
               liveRegion: true,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(value,
                     style: TextStyle(
-                        fontSize: 20,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        color: onStep == null ? c.onSurfaceVariant : linkColor(Brightness.dark),
+                        // Em destaque só enquanto está fora do original.
+                        color: onStep == null
+                            ? c.onSurfaceVariant
+                            : onReset == null
+                                ? c.onSurface
+                                : linkColor(Brightness.dark),
                         fontFeatures: const [FontFeature.tabularFigures()])),
               ),
             ),
@@ -240,11 +281,11 @@ class TracksPanel extends StatelessWidget {
         child: Stack(alignment: Alignment.centerRight, children: [
           Row(children: [
             const SizedBox(width: 14),
-            title('Áudio'),
+            title(tr('Áudio')),
             const SizedBox(width: 14),
-            title('Legenda'),
+            title(tr('Legenda')),
           ]),
-          IconButton(tooltip: 'Fechar', icon: const Icon(Icons.close), onPressed: onClose),
+          IconButton(tooltip: tr('Fechar'), icon: const Icon(Icons.close), onPressed: onClose),
         ]),
       ),
       Flexible(
@@ -252,11 +293,11 @@ class TracksPanel extends StatelessWidget {
           column([
             for (final t in audio) row(t.selected, t.label, t.detail, () => onAudio(t)),
             if (audio.isEmpty)
-              const Padding(padding: EdgeInsets.all(14), child: Text('Este vídeo não tem áudio.')),
+              Padding(padding: EdgeInsets.all(14), child: Text(tr('Este vídeo não tem áudio.'))),
           ]),
           column([
-            row(false, 'Escolher um arquivo', null, onBrowse, Icons.folder_open),
-            row(!subs.any((t) => t.selected), 'Sem legenda', null, () => onSubtitle(null)),
+            row(false, tr('Escolher um arquivo'), null, onBrowse, Icons.folder_open),
+            row(!subs.any((t) => t.selected), tr('Sem legenda'), null, () => onSubtitle(null)),
             for (final t in subs) row(t.selected, t.label, t.detail, () => onSubtitle(t)),
           ]),
         ]),
@@ -293,31 +334,29 @@ class SubtitlePanel extends StatelessWidget {
     Widget note(String text) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(text, style: muted));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (!on) note('Ligue uma legenda para ajustar a sincronia e a velocidade.'),
-      Nudger('Sincronia', '${delay > 0 ? '+' : delay < 0 ? '−' : ''}${_decimal(delay.abs(), 1)} s',
-          hint: delay == 0 ? null : delay > 0 ? 'mais tarde' : 'mais cedo',
+      if (!on) note(tr('Ligue uma legenda para ajustar a sincronia e a velocidade.')),
+      Nudger(tr('Sincronia'), '${delay > 0 ? '+' : delay < 0 ? '−' : ''}${formatDecimal(delay.abs(), 1)} s',
+          hint: delay == 0 ? null : delay > 0 ? tr('mais tarde') : tr('mais cedo'),
           small: .1,
           big: 1,
-          format: (v) => '${_decimal(v, v < 1 ? 1 : 0)} s',
+          format: (v) => '${formatDecimal(v, v < 1 ? 1 : 0)} s',
           onStep: on ? (d) => onDelay(delay + d) : null,
           onReset: delay == 0 ? null : () => onDelay(0)),
-      Nudger('Velocidade', '${_decimal(speed * 100, 1)}%',
+      Nudger(tr('Velocidade'), '${formatDecimal(speed * 100, 1)}%',
           small: .001,
           big: .01,
-          format: (v) => '${_decimal(v * 100, v < .01 ? 1 : 0)}%',
+          format: (v) => '${formatDecimal(v * 100, v < .01 ? 1 : 0)}%',
           onStep: on ? (d) => onSpeed(speed + d) : null,
           onReset: speed == 1 ? null : () => onSpeed(1)),
-      note('Mude a velocidade quando a legenda vai se atrasando ou adiantando aos poucos.'),
-      const _Heading('Aparência'),
+      note(tr('Mude a velocidade quando a legenda vai se atrasando ou adiantando aos poucos.')),
+      _Heading(tr('Aparência')),
       if (track?.isImage ?? false)
-        note('Esta legenda é uma imagem. Cor, tamanho e fundo não mudam.')
+        note(tr('Esta legenda é uma imagem. Cor, tamanho e fundo não mudam.'))
       else
         SubtitleStyleEditor(prefs, onPrefs),
     ]);
   }
 }
-
-String _decimal(double v, int digits) => v.toStringAsFixed(digits).replaceAll('.', ',');
 
 /// Só a barra e as referências, para o vídeo continuar à vista.
 class SpeedStrip extends StatelessWidget {
@@ -372,8 +411,8 @@ class SpeedStrip extends StatelessWidget {
                 trackHeight: 5,
                 activeTrackColor: Colors.white,
                 inactiveTrackColor: const Color(0xFF8A8A8A),
-                thumbColor: Theme.of(context).colorScheme.primary,
-                overlayColor: Theme.of(context).colorScheme.primary.withValues(alpha: .25),
+                thumbColor: Colors.white,
+                overlayColor: Colors.white24,
                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
                 padding: EdgeInsets.zero,
               ),
@@ -396,7 +435,7 @@ class SpeedStrip extends StatelessWidget {
                         minimumSize: const Size(0, 44),
                         foregroundColor: Colors.white),
                     onPressed: () => onChanged(value),
-                    child: Text(label,
+                    child: Text(tr(label),
                         maxLines: 1,
                         softWrap: false,
                         style: TextStyle(
@@ -413,26 +452,53 @@ class SpeedStrip extends StatelessWidget {
 
 String speedLabel(double s) {
   final t = s.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
-  return s == 1 ? 'Normal' : '${t}x';
+  return s == 1 ? tr('Normal') : '${t}x';
 }
 
-/// Segundos de cada avanço ou volta.
+/// Segundos de cada volta e de cada avanço, escolhidos à parte.
 class StepPanel extends StatelessWidget {
-  const StepPanel(this.step, this.onPick, {super.key});
-  final int step;
-  final ValueChanged<int> onPick;
+  const StepPanel(this.prefs, this.onChanged, {super.key});
+  final PlayerPrefs prefs;
+  final ValueChanged<PlayerPrefs> onChanged;
+
+  /// "10 s", ou "−5 s · +10 s" quando são diferentes.
+  static String label(PlayerPrefs p) =>
+      p.back == p.step ? '${p.step} s' : '−${p.back} s · +${p.step} s';
+
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-        child: Wrap(spacing: 8, runSpacing: 4, children: [
-          for (final s in PlayerPrefs.steps)
-            ChoiceChip(
-                showCheckmark: false,
-                label: SizedBox(width: 36, child: Text('$s s', textAlign: TextAlign.center)),
-                selected: s == step,
-                onSelected: (_) => onPick(s)),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    Widget group(String title, int now, ValueChanged<int> pick) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13),
+          child: Column(children: [
+            for (var i = 0; i < PlayerPrefs.steps.length; i += 4)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(children: [
+                  for (final s in PlayerPrefs.steps.skip(i).take(4))
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Semantics(
+                          label: tr('{0} {1} segundos', [title, s]),
+                          selected: s == now,
+                          button: true,
+                          excludeSemantics: true,
+                          onTap: () => pick(s),
+                          child: Pill('$s s', on: s == now, onTap: () => pick(s)),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+          ]),
+        );
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _Heading(tr('Voltar')),
+      group(tr('Voltar'), prefs.back, (s) => onChanged(prefs.copyWith(back: s))),
+      _Heading(tr('Avançar')),
+      group(tr('Avançar'), prefs.step, (s) => onChanged(prefs.copyWith(step: s))),
+    ]);
+  }
 }
 
 /// Os efeitos da barra, cada um com uma amostra.
@@ -453,7 +519,7 @@ class BarPanel extends StatelessWidget {
                   width: 120, height: 36, child: GlowBar(e, prefs.barColor, .75)),
               onTap: () => onChanged(prefs.copyWith(bar: e))),
         if (prefs.bar != BarEffect.arcoIris) ...[
-          const _Heading('Cor'),
+          _Heading(tr('Cor')),
           Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: ColorPicks(PlayerPrefs.barColors, prefs.barColor,
@@ -488,7 +554,7 @@ class WorkPanel extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(finding ? 'Procurando a obra...' : 'Título não identificado',
+          Text(finding ? tr('Procurando a obra...') : tr('Título não identificado'),
               style: text.titleLarge),
           const SizedBox(height: 6),
           Text(fileName, style: muted, maxLines: 3, overflow: TextOverflow.ellipsis),
@@ -500,7 +566,7 @@ class WorkPanel extends StatelessWidget {
             FilledButton.icon(
                 onPressed: onLink,
                 icon: const Icon(Icons.add),
-                label: const Text('Cadastrar')),
+                label: Text(tr('Cadastrar'))),
         ]),
       );
     }
@@ -516,13 +582,13 @@ class WorkPanel extends StatelessWidget {
             Text(meta.title,
                 maxLines: 3, overflow: TextOverflow.ellipsis, style: text.titleLarge),
             const SizedBox(height: 6),
-            Text(meta.isTv ? m.code : '${meta.year ?? 'Filme'}', style: text.titleMedium),
+            Text(meta.isTv ? m.code : '${meta.year ?? tr('Filme')}', style: text.titleMedium),
             if (name.isNotEmpty) Text(name, style: muted),
-            if (m.seen) Text('Já visto', style: muted),
+            if (m.seen) Text(tr('Já visto'), style: muted),
             const SizedBox(height: 8),
             Wrap(spacing: 8, children: [
-              OutlinedButton(onPressed: onLink, child: const Text('Trocar')),
-              TextButton(onPressed: onUnlink, child: const Text('Não é este título')),
+              OutlinedButton(onPressed: onLink, child: Text(tr('Trocar'))),
+              TextButton(onPressed: onUnlink, child: Text(tr('Não é este título'))),
             ]),
           ]),
         ),
@@ -572,7 +638,7 @@ class SubtitleBrowser extends StatelessWidget {
       if (up)
         ListTile(
             leading: const Icon(Icons.arrow_upward),
-            title: const Text('Pasta acima'),
+            title: Text(tr('Pasta acima')),
             subtitle: Text(p.dirname(folder), maxLines: 1, overflow: TextOverflow.ellipsis),
             onTap: () => onFolder(p.dirname(folder))),
       for (final f in files)
@@ -586,8 +652,8 @@ class SubtitleBrowser extends StatelessWidget {
             title: Text(p.basename(d.path)),
             onTap: () => onFolder(d.path)),
       if (files.isEmpty)
-        const Padding(
-            padding: EdgeInsets.all(16), child: Text('Nenhuma legenda nesta pasta.')),
+        Padding(
+            padding: EdgeInsets.all(16), child: Text(tr('Nenhuma legenda nesta pasta.'))),
     ]);
   }
 }

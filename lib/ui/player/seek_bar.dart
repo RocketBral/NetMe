@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../core/lang.dart';
 import '../../core/player_prefs.dart';
 
 String clock(Duration d) {
@@ -18,7 +19,6 @@ class SeekBar extends StatelessWidget {
     required this.at,
     required this.total,
     required this.prefs,
-    required this.playing,
     required this.onStart,
     required this.onMove,
     required this.onEnd,
@@ -28,7 +28,6 @@ class SeekBar extends StatelessWidget {
   final Duration at;
   final Duration total;
   final PlayerPrefs prefs;
-  final bool playing;
   final VoidCallback onStart;
   final ValueChanged<Duration> onMove;
   final VoidCallback onEnd;
@@ -43,7 +42,7 @@ class SeekBar extends StatelessWidget {
     final left = prefs.remaining ? '-${clock(total - at)}' : clock(at);
     return Row(children: [
       Tooltip(
-        message: prefs.remaining ? 'Mostrar o tempo corrido' : 'Mostrar o tempo restante',
+        message: prefs.remaining ? tr('Mostrar o tempo corrido') : tr('Mostrar o tempo restante'),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: onSwapTime,
@@ -62,12 +61,12 @@ class SeekBar extends StatelessWidget {
                   .clamp(0.0, 1.0);
           return Semantics(
             slider: true,
-            label: 'Posição do vídeo',
-            value: '${clock(at)} de ${clock(total)}',
+            label: tr('Posição do vídeo'),
+            value: tr('{0} de {1}', [clock(at), clock(total)]),
             increasedValue: clock(at + Duration(seconds: prefs.step)),
-            decreasedValue: clock(at - Duration(seconds: prefs.step)),
+            decreasedValue: clock(at - Duration(seconds: prefs.back)),
             onIncrease: () => onSkip(prefs.step),
-            onDecrease: () => onSkip(-prefs.step),
+            onDecrease: () => onSkip(-prefs.back),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (d) {
@@ -85,7 +84,7 @@ class SeekBar extends StatelessWidget {
               child: SizedBox(
                   height: 48,
                   width: double.infinity,
-                  child: GlowBar(prefs.bar, prefs.barColor, fraction, moving: playing)),
+                  child: GlowBar(prefs.bar, prefs.barColor, fraction)),
             ),
           );
         }),
@@ -101,11 +100,10 @@ class SeekBar extends StatelessWidget {
 
 /// A barra desenhada, sem a bolinha na ponta.
 class GlowBar extends StatefulWidget {
-  const GlowBar(this.effect, this.color, this.fraction, {super.key, this.moving = true});
+  const GlowBar(this.effect, this.color, this.fraction, {super.key});
   final BarEffect effect;
   final int color;
   final double fraction;
-  final bool moving;
   @override
   State<GlowBar> createState() => _GlowBarState();
 }
@@ -114,12 +112,13 @@ class _GlowBarState extends State<GlowBar> with TickerProviderStateMixin {
   late final _time = AnimationController(vsync: this, duration: const Duration(seconds: 4));
 
   /// A lâmina acende ao aparecer.
+  static bool _blade(BarEffect e) => e == BarEffect.sabre || e == BarEffect.laser;
   late final _light = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
 
   bool get _still => MediaQuery.disableAnimationsOf(context);
 
   void _run() {
-    final on = widget.moving && widget.effect != BarEffect.simples && !_still;
+    final on = widget.effect != BarEffect.simples && !_still;
     if (on == _time.isAnimating) return;
     on ? _time.repeat() : _time.stop();
   }
@@ -128,7 +127,7 @@ class _GlowBarState extends State<GlowBar> with TickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_light.value == 0) {
-      widget.effect != BarEffect.sabre || _still ? _light.value = 1 : _light.forward();
+      !_blade(widget.effect) || _still ? _light.value = 1 : _light.forward();
     }
     _run();
   }
@@ -136,7 +135,7 @@ class _GlowBarState extends State<GlowBar> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(GlowBar old) {
     super.didUpdateWidget(old);
-    if (widget.effect == BarEffect.sabre && old.effect != BarEffect.sabre && !_still) {
+    if (_blade(widget.effect) && old.effect != widget.effect && !_still) {
       _light.forward(from: 0);
     }
     _run();
@@ -198,7 +197,7 @@ class BarPainter extends CustomPainter {
     final on = to - from > .5;
     final t = time.value * 2 * pi;
     switch (effect) {
-      case BarEffect.sabre:
+      case BarEffect.sabre || BarEffect.laser:
         if (on) {
           // Treme de leve, como a lâmina do filme.
           final hum = 1 + .1 * sin(t * 23) * sin(t * 7);
@@ -207,7 +206,7 @@ class BarPainter extends CustomPainter {
           canvas.drawRRect(bar(from, to, 7), Paint()..color = Color.lerp(color, Colors.white, .35)!);
           canvas.drawRRect(bar(from, to, 4), Paint()..color = Colors.white);
         }
-        _paintHilt(canvas, y);
+        if (effect == BarEffect.sabre) _paintHilt(canvas, y);
       case BarEffect.energia:
         if (!on) break;
         glow(10, 5, .6);

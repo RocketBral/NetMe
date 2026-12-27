@@ -8,6 +8,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 
 import 'covers.dart';
+import 'lang.dart';
 import 'store.dart';
 
 class SyncException implements Exception {
@@ -46,9 +47,9 @@ class Envelope {
       final clear = await _aes.decrypt(box, secretKey: _key, aad: utf8.encode(context));
       return jsonDecode(utf8.decode(gzip.decode(clear))) as Map<String, dynamic>;
     } on Exception {
-      throw const SyncException('O outro aparelho usa outro usuário ou senha.');
+      throw SyncException(tr('O outro aparelho usa outro usuário ou senha.'));
     } on ArgumentError {
-      throw const SyncException('Resposta inválida do outro aparelho.');
+      throw SyncException(tr('Resposta inválida do outro aparelho.'));
     }
   }
 }
@@ -122,7 +123,7 @@ class SyncService extends ChangeNotifier {
       _timer = Timer.periodic(const Duration(seconds: 20), (_) => announce());
       await announce();
     } on SocketException {
-      message = 'Não consegui abrir a rede local neste aparelho.';
+      message = tr('Não consegui abrir a rede local neste aparelho.');
     }
     notifyListeners();
   }
@@ -201,7 +202,7 @@ class SyncService extends ChangeNotifier {
     await announce();
     await Future<void>.delayed(const Duration(seconds: 2));
     if (peers.isEmpty) {
-      message = 'Nenhum aparelho encontrado. Abra o NetMe no outro, na mesma rede e conta.';
+      message = tr('Nenhum aparelho encontrado. Abra o NetMe no outro, na mesma rede e conta.');
       notifyListeners();
       return;
     }
@@ -293,7 +294,7 @@ class SyncService extends ChangeNotifier {
 
   Future<void> _syncWith(String host, int port) async {
     final env = _envelope;
-    if (env == null) throw const SyncException('Entre na sua conta primeiro.');
+    if (env == null) throw SyncException(tr('Entre na sua conta primeiro.'));
     busy = true;
     notifyListeners();
     try {
@@ -306,13 +307,13 @@ class SyncService extends ChangeNotifier {
         });
       }
       final theirs = r1['covers'];
-      final moved = theirs is List && covers != null
+      final moved = theirs is List && (covers?.keep() ?? false)
           ? await _swapCovers(env, host, port, theirs.cast<String>().toSet())
           : 0;
       lastSync = DateTime.now();
       message = received == 0 && want.isEmpty && moved == 0
-          ? 'Tudo em dia.'
-          : 'Recebidos $received e enviados ${want.length} registros. Capas trocadas: $moved.';
+          ? tr('Tudo em dia.')
+          : tr('Recebidos {0} e enviados {1} registros. Capas trocadas: {2}.', [received, want.length, moved]);
     } on SyncException catch (e) {
       message = e.message;
       rethrow;
@@ -331,16 +332,16 @@ class SyncService extends ChangeNotifier {
       req.add(await env.seal({...body, 'nonce': nonce}, 'request'));
       final res = await req.close().timeout(const Duration(seconds: 60));
       if (res.statusCode == HttpStatus.forbidden) {
-        throw const SyncException('O outro aparelho usa outro usuário ou senha.');
+        throw SyncException(tr('O outro aparelho usa outro usuário ou senha.'));
       }
-      if (res.statusCode != 200) throw const SyncException('O outro aparelho não respondeu bem.');
+      if (res.statusCode != 200) throw SyncException(tr('O outro aparelho não respondeu bem.'));
       return env.open(await _read(res), 'response:$nonce');
     } on SocketException {
-      throw const SyncException('Não consegui conectar ao outro aparelho.');
+      throw SyncException(tr('Não consegui conectar ao outro aparelho.'));
     } on HttpException {
-      throw const SyncException('A conexão com o outro aparelho caiu.');
+      throw SyncException(tr('A conexão com o outro aparelho caiu.'));
     } on TimeoutException {
-      throw const SyncException('O outro aparelho demorou demais.');
+      throw SyncException(tr('O outro aparelho demorou demais.'));
     } finally {
       client.close(force: true);
     }
@@ -350,7 +351,7 @@ class SyncService extends ChangeNotifier {
     final b = BytesBuilder(copy: false);
     await for (final c in s) {
       b.add(c);
-      if (b.length > maxBody) throw const SyncException('Dados grandes demais.');
+      if (b.length > maxBody) throw SyncException(tr('Dados grandes demais.'));
     }
     return b.takeBytes();
   }
@@ -377,7 +378,8 @@ class SyncService extends ChangeNotifier {
             if ((mine[e.key] ?? -1) < (e.value as int)) e.key,
         ];
         out['settings'] = _settings();
-        out['covers'] = _coverIds();
+        // Sem guardar capas, não informa nada, para não receber nenhuma.
+        if (covers?.keep() ?? false) out['covers'] = _coverIds();
       }
       if (j['getCovers'] case final List ids) out['covers'] = await _packCovers(ids.cast());
       if (j['covers'] != null) await _saveCovers(j['covers']);

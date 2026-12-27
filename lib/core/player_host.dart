@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'decode_text.dart';
+import 'lang.dart';
 import 'store.dart';
 
 /// O motor usa o prefixo de caminhos longos do Windows: "\\?\D:\Filmes\a.mkv".
@@ -112,7 +113,7 @@ class _Windows extends PlayerHost {
   Future<String> readText(String path) async {
     final f = File(path);
     if (await f.length() > 20000000) {
-      throw PlatformException(code: 'player', message: 'Arquivo grande demais para uma legenda.');
+      throw PlatformException(code: 'player', message: tr('Arquivo grande demais para uma legenda.'));
     }
     return decodeText(await f.readAsBytes());
   }
@@ -134,7 +135,7 @@ class _Windows extends PlayerHost {
       final dir = await Directory(p.join(pictures, 'NetMe')).create(recursive: true);
       await File(p.join(dir.path, name)).writeAsBytes(bytes);
     } on FileSystemException {
-      throw PlatformException(code: 'player', message: 'O Windows não deixou salvar a imagem.');
+      throw PlatformException(code: 'player', message: tr('O Windows não deixou salvar a imagem.'));
     }
   }
 }

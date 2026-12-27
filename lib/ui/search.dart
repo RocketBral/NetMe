@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/lang.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/tmdb.dart';
@@ -19,7 +20,7 @@ class SearchLauncher extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: SearchBar(
-              hintText: 'Buscar filme, série, reality...',
+              hintText: tr('Buscar filme, série, reality...'),
               leading: const Padding(
                   padding: EdgeInsets.only(left: 8, right: 4), child: Icon(Icons.search)),
               elevation: const WidgetStatePropertyAll(0),
@@ -113,12 +114,12 @@ class _SearchPageState extends State<SearchPage> {
           onSubmitted: _search,
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
-            hintText: 'Título em português ou original',
+            hintText: tr('Título em português ou original'),
             border: InputBorder.none,
             suffixIcon: _text.text.isEmpty
                 ? null
                 : IconButton(
-                    tooltip: 'Limpar',
+                    tooltip: tr('Limpar'),
                     icon: const Icon(Icons.close),
                     onPressed: () {
                       _text.clear();
@@ -135,16 +136,16 @@ class _SearchPageState extends State<SearchPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-            if (mine.isNotEmpty) const SectionTitle('Na sua biblioteca'),
+            if (mine.isNotEmpty) SectionTitle(tr('Na sua biblioteca')),
             for (final t in mine) _Row(t.meta, title: t, onPick: widget.onPick),
             if (_error != null)
-              EmptyState(Icons.cloud_off_outlined, 'Não deu para buscar na internet', _error!)
+              EmptyState(Icons.cloud_off_outlined, tr('Não deu para buscar na internet'), _error!)
             else if (rest.isNotEmpty) ...[
-              const SectionTitle('Sugestões'),
+              SectionTitle(tr('Sugestões')),
               for (final m in rest) _Row(m, onPick: widget.onPick),
             ] else if (q.length >= 2 && !_loading && mine.isEmpty)
-              const EmptyState(Icons.search_off, 'Nenhum título encontrado',
-                  'Confira a grafia ou tente o título original.'),
+              EmptyState(Icons.search_off, tr('Nenhum título encontrado'),
+                  tr('Confira a grafia ou tente o título original.')),
           ]),
         ),
       ),
@@ -177,7 +178,7 @@ class _Row extends StatelessWidget {
           : saved != null && saved.status != Status.querVer
               ? Text(saved.status.label)
               : IconButton(
-                  tooltip: saved == null ? 'Quero ver' : 'Tirar de Quero ver',
+                  tooltip: saved == null ? tr('Pôr na Minha Lista') : tr('Tirar da Minha Lista'),
                   icon: Icon(saved == null ? Icons.bookmark_add_outlined : Icons.bookmark),
                   onPressed: () => guard(context, () async {
                     if (saved != null) return lib.edit(meta, (e) => e.copyWith(wish: false));

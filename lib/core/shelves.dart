@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'brands.dart';
+import 'lang.dart';
 import 'library.dart';
 import 'models.dart';
 
@@ -53,20 +54,20 @@ List<Shelf> homeShelves(Iterable<Work> all, int seed, [Category? category]) {
   final genrePool = genres.entries.where((g) => g.value.length >= 3).toList()..shuffle(rnd);
 
   return [
-    Shelf('Concluídos', where((w) => w.status == Status.visto)),
-    Shelf('Abandonados', where((w) => w.status == Status.abandonado)),
-    Shelf('Acervo pessoal', where((w) => w.entry.owned)),
-    Shelf('Quero ver', where((w) => w.status == Status.querVer)),
-    Shelf('Seus favoritos', where((w) =>
+    Shelf(tr('Concluídos'), where((w) => w.status == Status.visto)),
+    Shelf(tr('Abandonados'), where((w) => w.status == Status.abandonado)),
+    Shelf(tr('Acervo pessoal'), where((w) => w.entry.owned)),
+    Shelf(tr('Minha Lista'), where((w) => w.status == Status.querVer)),
+    Shelf(tr('Seus favoritos'), where((w) =>
         w.worstSeal == Seal.vida || w.worstSeal == Seal.excelente || (w.score ?? 0) >= 85)),
-    Shelf('Na coleção', where((w) => w.status == Status.colecao && !w.entry.owned)),
+    Shelf(tr('Na coleção'), where((w) => w.status == Status.colecao && !w.entry.owned)),
     ..._services(alive, rnd),
     for (final g in genrePool.take(2)) Shelf(g.key, g.value..shuffle(rnd)),
   ].where((s) => s.items.isNotEmpty).toList()
     ..shuffle(rnd);
 }
 
-/// Blocos da lista "Quero ver". Todo título aparece em pelo menos um.
+/// Blocos da "Minha Lista". Todo título aparece em pelo menos um.
 List<Shelf> wishShelves(Iterable<Work> wish, [Category? category]) {
   final works = [
     for (final w in wish) if (category == null || w.category == category) w,
@@ -74,10 +75,10 @@ List<Shelf> wishShelves(Iterable<Work> wish, [Category? category]) {
   List<Work> where(bool Function(List<Offer>, Work) f) =>
       [for (final w in works) if (f(offersOf(w.meta), w)) w];
   return [
-    Shelf('Adicionados há pouco', works.take(12).toList()),
-    Shelf('Acervo pessoal', where((_, w) => w.entry.owned)),
+    Shelf(tr('Adicionados há pouco'), works.take(12).toList()),
+    Shelf(tr('Acervo pessoal'), where((_, w) => w.entry.owned)),
     ..._services(works, Random(1)),
-    Shelf('Só aluguel ou compra', where((o, _) => o.isNotEmpty && !o.any((x) => x.included))),
-    Shelf('Fora dos streamings', where((o, w) => o.isEmpty && !w.entry.owned)),
+    Shelf(tr('Só aluguel ou compra'), where((o, _) => o.isNotEmpty && !o.any((x) => x.included))),
+    Shelf(tr('Fora dos streamings'), where((o, w) => o.isEmpty && !w.entry.owned)),
   ].where((s) => s.items.isNotEmpty).toList();
 }

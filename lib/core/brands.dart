@@ -1,3 +1,4 @@
+import 'lang.dart';
 import 'models.dart';
 
 /// Nomes do JustWatch que são o mesmo serviço para quem assiste.
@@ -36,8 +37,8 @@ class Offer {
       : rent && buy
           ? r'$$$'
           : rent
-              ? 'ALUGUEL'
-              : 'COMPRA';
+              ? tr('ALUGUEL')
+              : tr('COMPRA');
 }
 
 /// Serviços do título: primeiro os incluídos, depois os pagos à parte.

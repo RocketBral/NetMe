@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'lang.dart';
 import 'video_name.dart';
 
 const subtitleExts = {'.srt', '.ass', '.ssa', '.vtt', '.smi', '.sub', '.idx', '.sup'};
@@ -34,7 +35,10 @@ String? languageCode(String? tag) {
   return null;
 }
 
-String? languageName(String? code) => _languages[code]?.$1;
+String? languageName(String? code) => switch (_languages[code]) {
+      (final String name, _) => tr(name),
+      _ => null,
+    };
 
 class SubFile {
   const SubFile(this.path, this.language);
@@ -140,15 +144,22 @@ class MediaTrack {
     return [
       ?name,
       if (title != null && title!.isNotEmpty && title != name) title!,
-      if (name == null && (title ?? '').isEmpty) 'Trilha $id',
+      if (name == null && (title ?? '').isEmpty) tr('Trilha {0}', [id]),
     ].join(' · ');
   }
 
+  String? get channelsLabel => switch (channels) {
+        null => null,
+        1 => 'mono',
+        2 => tr('estéreo'),
+        final int n => '${n - 1}.1',
+      };
+
   String get detail => [
-        external != null ? 'Arquivo' : 'Embutida',
+        external != null ? tr('Arquivo') : tr('Embutida'),
         if (codec != null) _codecName(codec!),
-        if (channels != null) channels == 1 ? 'mono' : channels == 2 ? 'estéreo' : '${channels! - 1}.1',
-        if (forced) 'só trechos em outro idioma',
+        ?channelsLabel,
+        if (forced) tr('só trechos em outro idioma'),
       ].join(' · ');
 
   static String _codecName(String c) => switch (c) {
