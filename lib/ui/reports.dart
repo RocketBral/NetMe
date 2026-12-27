@@ -8,9 +8,11 @@ import '../core/lang.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/stats.dart';
+import 'back_steps.dart';
 import 'common.dart';
 import 'segments.dart';
 import 'detail.dart';
+import 'finished.dart';
 import 'recap.dart';
 
 class ReportsPage extends StatefulWidget {
@@ -19,7 +21,17 @@ class ReportsPage extends StatefulWidget {
   State<ReportsPage> createState() => _ReportsPageState();
 }
 
-class _ReportsPageState extends State<ReportsPage> {
+class _ReportsPageState extends State<ReportsPage> with BackStep {
+  bool _finished = false;
+
+  /// Voltar sai dos Concluídos antes de sair da aba.
+  @override
+  bool stepBack() {
+    if (!_finished) return false;
+    setState(() => _finished = false);
+    return true;
+  }
+
   Period _period = Period.of(PeriodKind.semana, DateTime.now());
 
   String get _label => switch (_period.kind) {
@@ -31,7 +43,23 @@ class _ReportsPageState extends State<ReportsPage> {
       };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Align(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 828),
+              child: Segments([
+                Segment(false, tr('Relatório')),
+                Segment(true, tr('Concluídos')),
+              ], _finished, (v) => setState(() => _finished = v)),
+            ),
+          ),
+        ),
+        Expanded(child: _finished ? const FinishedView() : _report(context)),
+      ]);
+
+  Widget _report(BuildContext context) {
     final lib = context.watch<Library>();
     final s = Stats.of(lib.titles, _period);
     final before = Stats.of(lib.titles, _period.previous);

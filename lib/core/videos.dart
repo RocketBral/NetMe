@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -59,10 +60,16 @@ class Progress {
   final bool done;
 
   double get fraction => duration <= 0 ? 0 : (position / duration).clamp(0.0, 1.0);
-  bool get resumable => !done && position > 10 && fraction < .97;
+  bool get resumable => !done && position > 10 && fraction < _end;
 
-  /// Visto: chegou aos créditos sem ter pulado mais da metade.
-  bool get finished => duration > 0 && position >= duration * .9 && played >= duration * .5;
+  /// Daqui em diante, o vídeo conta como concluído.
+  static const _end = .95;
+
+  /// Chegou ao fim sem ter pulado mais da metade: arrastar a barra só para
+  /// espiar o final não conta.
+  bool get finished => duration > 0 && fraction >= _end && played >= duration * .5;
+
+  int get minutes => max(1, (duration / 60).round());
 
   factory Progress.fromJson(Map j) => Progress(
       j['p'] as int, j['d'] as int, j['w'] as int? ?? 0, j['t'] as int? ?? 0,
@@ -353,6 +360,7 @@ class Videos extends ChangeNotifier {
   Future<void> link(VideoFile f, Meta meta, int season, int episode) async {
     await library.ensure(meta);
     await _link(f, meta, season, episode);
+    await _recordDone(meta.id, linked: true);
   }
 
   Future<void> _link(VideoFile f, Meta meta, int season, int episode) async {
@@ -390,6 +398,7 @@ class Videos extends ChangeNotifier {
     if (meta == null || library.concealedId(meta.$1.id)) return null;
     await library.rememberFound(meta.$1);
     await _link(f, meta.$1, meta.$2, meta.$3);
+    await _recordDone(meta.$1.id, linked: false);
     return matchOf(f);
   }
 
@@ -400,13 +409,17 @@ class Videos extends ChangeNotifier {
         _ => null,
       };
 
+  /// Clipes curtos não entram em "Continuar".
+  static const worthResuming = Duration(minutes: 5);
+
   /// Começados e não terminados, do mais recente ao mais antigo.
   List<(VideoFile, Progress)> get started {
     final all = _map('progress');
     return [
       for (final f in files)
         if (all[f.path] case final Map j)
-          if (Progress.fromJson(j) case final Progress x when x.resumable) (f, x),
+          if (Progress.fromJson(j) case final Progress x 
+              when x.resumable && x.duration >= worthResuming.inSeconds) (f, x),
     ]..sort((a, b) => b.$2.at.compareTo(a.$2.at));
   }
 
@@ -419,6 +432,38 @@ class Videos extends ChangeNotifier {
     }
     await library.store
         .setLocal('progress:${library.profile.id}', jsonEncode(all), quiet: quiet);
+  }
+
+  /// Você disse que terminou. Sem título ligado, só sai de "Continuar".
+  Future<String> complete(VideoFile f) async {
+    final m = matchOf(f), x = progressOf(f), now = DateTime.now();
+    await saveProgress(f, Progress(x?.position ?? 0, x?.duration ?? 0, x?.played ?? 0,
+        now.millisecondsSinceEpoch, done: true));
+    if (m == null) return tr('Saiu de Continuar.');
+    final concealed = library.concealed(m.title);
+    await library.watch(m.title.meta, [(m.season, m.episode)], now,
+        minutes: (x?.duration ?? 0) > 0 ? x!.minutes : null, service: service);
+    return concealed ? tr('Salvo.') : tr('{0} marcado como visto.', [m.label]);
+  }
+
+  /// O que terminou antes de o app saber qual obra era entra no registro agora.
+  /// Sem você ter ligado, só o que ainda espera na lista de sessões detectadas.
+  Future<void> _recordDone(String titleId, {required bool linked}) async {
+    for (final f in {for (final f in _files) f.path: f, ..._loose}.values.toList()) {
+      final x = progressOf(f), m = matchOf(f);
+      if (x == null || !x.done || m == null || m.title.id != titleId || m.seen) continue;
+      final waiting = [
+        for (final d in library.pending)
+          if (d.service == service && d.texts.firstOrNull == p.basename(f.path)) d,
+      ];
+      if (!linked && waiting.isEmpty) continue;
+      await library.watch(m.title.meta, [(m.season, m.episode)],
+          waiting.firstOrNull?.start ?? DateTime.fromMillisecondsSinceEpoch(x.at),
+          minutes: x.duration > 0 ? x.minutes : null, service: service, auto: true);
+      for (final d in waiting) {
+        await library.resolve(d, 'confirmado');
+      }
+    }
   }
 
   /// Registra o que terminou de tocar e devolve a mensagem para mostrar.

@@ -14,6 +14,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:netme/core/library.dart';
 import 'package:netme/core/models.dart';
 import 'package:netme/core/session.dart';
+import 'package:netme/core/shelves.dart';
 import 'package:netme/main.dart' as app;
 import 'package:netme/ui/detail.dart';
 import 'package:netme/ui/profiles.dart';
@@ -234,6 +235,22 @@ void main() {
     await tester.tap(find.text('Ano'));
     await wait();
     await shot('09-relatorio-ano');
+    await tester.tap(find.text('Concluídos'));
+    await until(find.text('Vistos há pouco'));
+    await shot('09-concluidos');
+    expect(await seek('Séries'), isTrue);
+    await top();
+    await tester.tap(find.text('Selo'));
+    await until(find.text('Excelente'));
+    await shot('09-concluidos-selo');
+    await tester.tap(find.text('Excelente').last);
+    await until(find.text('1 título concluído'));
+    expect(find.text('O Farol de Vidro'), findsOneWidget);
+    await shot('09-concluidos-filtro');
+    await tester.binding.handlePopRoute(); // limpa os filtros
+    await until(find.text('Vistos há pouco'));
+    await tester.binding.handlePopRoute(); // volta ao relatório
+    await until(find.text('Mês'));
     await tab('Ajustes');
     await shot('10-ajustes');
     for (final name in ['Preferências', 'Chaves de API', 'Notificações', 'Backup e sincronização', 'Sobre']) {
@@ -426,6 +443,9 @@ void main() {
     await shot('30-celular-inicio');
     await tab('Relatórios');
     await shot('31-celular-relatorio');
+    await tester.tap(find.text('Concluídos'));
+    await until(find.text('Vistos há pouco'));
+    await shot('31-celular-concluidos');
     await tab('Ajustes');
     await shot('32-celular-ajustes');
     await tab('Início');
@@ -441,6 +461,16 @@ void main() {
     nav.push(MaterialPageRoute<void>(builder: (_) => DetailPage(long)));
     await until(find.byTooltip('Próximas temporadas'));
     await shot('35-celular-muitas-temporadas');
+    await back();
+    // "Ver novamente" aparece em algumas entradas.
+    await lib.watch(abismo, [(0, 0)], ago(400));
+    while (!homeShelves(lib.titles, session.seed).any((s) => s.name == 'Ver novamente')) {
+      await session.enter(Profile.main);
+    }
+    await wait();
+    await tab('Início');
+    expect(await seek('Ver novamente'), isTrue);
+    await shot('36-ver-novamente');
     if (Platform.isWindows) await windowManager.setPreventClose(false);
   }, timeout: const Timeout(Duration(minutes: 7)));
 }

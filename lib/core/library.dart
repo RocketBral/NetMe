@@ -38,10 +38,18 @@ class Work {
       airedCount = aired.length;
       watchedCount = aired.where((x) => timesSeen(x.$1, x.$2.number) > 0).length;
       next = aired.where((x) => timesSeen(x.$1, x.$2.number) == 0).firstOrNull;
+      doneSeasons = [
+        for (final s in meta.regular)
+          if (s.aired(now).isNotEmpty &&
+              (meta.ended || s.aired(now).length == s.episodes.length) &&
+              s.aired(now).every((e) => timesSeen(s.number, e.number) > 0))
+            s.number,
+      ];
     } else {
       airedCount = 1;
       watchedCount = watches.isEmpty ? 0 : 1;
       next = null;
+      doneSeasons = const [];
     }
   }
 
@@ -57,6 +65,21 @@ class Work {
 
   /// Próximo episódio lançado que você ainda não viu.
   late final (int, Episode)? next;
+
+  /// Temporadas que já acabaram de sair e você viu inteiras.
+  late final List<int> doneSeasons;
+
+  /// Entra nos Concluídos: o filme visto ou a série com ao menos uma temporada
+  /// inteira. Continua lá quando sai uma temporada nova.
+  bool get completed =>
+      meta.isTv ? doneSeasons.isNotEmpty : watches.isNotEmpty && !entry.dropped;
+
+  /// As vezes em que você viu o que está concluído.
+  Iterable<Watch> get doneWatches =>
+      meta.isTv ? watches.where((w) => doneSeasons.contains(w.season)) : watches;
+
+  /// A última delas. Nulo se você não lembra a data.
+  DateTime? get lastDone => _latest(doneWatches);
 
   String get id => meta.id;
   Category get category => entry.category ?? meta.category;
@@ -93,7 +116,9 @@ class Work {
 
   Set<Marker> get markers => {for (final r in ratings.values) ...r.markers};
 
-  DateTime? get lastWatched => watches
+  DateTime? get lastWatched => _latest(watches);
+
+  static DateTime? _latest(Iterable<Watch> watches) => watches
       .map((w) => w.at)
       .nonNulls
       .fold<DateTime?>(null, (m, d) => m == null || d.isAfter(m) ? d : m);

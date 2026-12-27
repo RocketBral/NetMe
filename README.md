@@ -11,6 +11,7 @@ Projeto pessoal e sem fins comerciais.
 - Perfis com PIN, senha ou biometria
 - Títulos ocultos, que só aparecem para quem segura o perfil e arrasta até o cadeado
 - Relatórios semanais, mensais e anuais, com retrospectiva em 5 estilos
+- Concluídos: tudo que você já terminou, em blocos e com filtros. A obra fica lá mesmo se o vídeo for apagado, e às vezes volta no Início, em "Ver novamente"
 - Sincronização cifrada na rede local, sem servidor
 - Detecção opcional do que está tocando no aparelho, com o selo AUTO no que ela registrou
 - Em português, inglês e espanhol, com a tela inicial que você escolher
@@ -44,7 +45,8 @@ A aba **Vídeos** procura os vídeos do aparelho. No Windows, começa pelas past
 - Barra de reprodução com efeitos, como sabre de luz e laser, nos 3 pontinhos
 - Tempos separados para voltar e para avançar
 - Renomear, apagar e ver os detalhes de cada vídeo. No Windows, o apagado vai para a Lixeira
-- O nome do arquivo liga o vídeo ao título. Se ele não está na biblioteca e há chave do TMDB, o app procura lá, enviando só o nome lido de arquivos com jeito de filme ou episódio. O botão do disco mostra a obra e deixa trocar. Ao passar de 90%, com pelo menos metade assistida, o app marca como visto
+- O nome do arquivo liga o vídeo ao título. Se ele não está na biblioteca e há chave do TMDB, o app procura lá, enviando só o nome lido de arquivos com jeito de filme ou episódio. O botão do disco mostra a obra e deixa trocar. Ao chegar a 95%, com pelo menos metade assistida, o app marca como visto
+- "Continuar" mostra vídeos de 5 minutos ou mais. Segure um deles para marcar como concluído, renomear, apagar ou ver os detalhes
 
 ## Como funciona
 

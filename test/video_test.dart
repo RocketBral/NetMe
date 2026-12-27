@@ -51,6 +51,15 @@ void main() {
 
   void put(List<String> paths) =>
       videos.files = [for (final f in paths) VideoFile(f, 1000, 1)];
+  /// As pastas do sistema, trocadas pela do teste.
+  void fakeFolders() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final name in ['netme/player', 'plugins.flutter.io/path_provider']) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(MethodChannel(name), (_) async => dir.path);
+    }
+  }
+
   String? label(String path) =>
       videos.matchOf(VideoFile(path, 1000, 1))?.label;
 
@@ -307,6 +316,56 @@ void main() {
     expect(await videos.finished(b, DateTime(2026), 40), isNull);
   });
 
+  test('Continuar só tem vídeos de 5 minutos ou mais', () async {
+    put(['/v/a.mp4', '/v/b.mp4']);
+    await videos.saveProgress(videos.files[0], const Progress(200, 299, 200, 1));
+    await videos.saveProgress(videos.files[1], const Progress(200, 300, 200, 1));
+    expect(videos.started.single.$1.name, 'b');
+  });
+
+  test('marcar como concluído registra a obra; vídeo pessoal só sai da lista', () async {
+    await lib.ensure(film(2, 'Parasita'));
+    put(['/v/Parasita.mkv', '/v/praia.mp4']);
+    final [a, b] = videos.files;
+    for (final f in [a, b]) {
+      await videos.saveProgress(f, const Progress(600, 3600, 600, 1));
+    }
+    expect(videos.started.length, 2);
+    expect(await videos.complete(a), contains('marcado como visto'));
+    expect(await videos.complete(b), 'Saiu de Continuar.');
+    expect(videos.started, isEmpty);
+    expect(lib.pending, isEmpty);
+    final w = lib.titles.where((t) => t.completed).single;
+    expect((w.id, w.watches.single.minutes, w.watches.single.auto), ('movie:2', 60, false));
+  });
+
+  test('ligar depois de terminar registra uma vez só', () async {
+    put(['/v/zzz.mkv', '/v/outro.mkv']);
+    final f = videos.files.firstWhere((f) => f.name == 'zzz');
+    await videos.finished(f, DateTime(2026, 1, 2), 98);
+    await videos.saveProgress(f, const Progress(5900, 6000, 5900, 1, done: true));
+    expect(lib.pending.length, 1);
+    expect(lib.titles, isEmpty);
+    await videos.link(f, film(2, 'Parasita'), 0, 0);
+    expect(lib.pending, isEmpty);
+    expect(lib.find('movie:2')!.watches.single.at, DateTime(2026, 1, 2));
+    await videos.link(f, film(2, 'Parasita'), 0, 0);
+    expect(lib.find('movie:2')!.watches.length, 1);
+  });
+
+  test('apagar o vídeo mantém a obra nos concluídos', () async {
+    fakeFolders();
+    final path = p.join(dir.path, 'Parasita.mkv');
+    File(path).writeAsStringSync('x');
+    await lib.ensure(film(2, 'Parasita'));
+    put([path]);
+    await videos.finished(videos.files.single, DateTime(2026, 1, 2), 98);
+    await videos.delete(videos.files.single);
+    expect(File(path).existsSync(), isFalse);
+    expect(videos.files, isEmpty);
+    expect(lib.titles.where((t) => t.completed).single.lastDone, DateTime(2026, 1, 2));
+  });
+
   test('pastas escolhidas filtram, com as subpastas', () async {
     put(['/v/a/1.mkv', '/v/a/s/2.mkv', '/v/ab/3.mkv']);
     await videos.choose({'/v/a'});
@@ -315,8 +374,10 @@ void main() {
     expect(videos.files.length, 3);
   });
 
-  test('visto exige chegar aos créditos sem pular tudo', () {
+  test('visto exige chegar a 95% sem pular tudo', () {
     expect(const Progress(95, 100, 90, 0).finished, isTrue);
+    expect(const Progress(94, 100, 90, 0).finished, isFalse);
+    expect(const Progress(94, 100, 90, 0).resumable, isTrue);
     expect(const Progress(95, 100, 10, 0).finished, isFalse);
     expect(const Progress(80, 100, 80, 0).finished, isFalse);
     expect(const Progress(50, 100, 50, 0).resumable, isTrue);
@@ -394,11 +455,7 @@ void main() {
   });
 
   test('renomear leva a legenda, o ponto e a ligação junto', () async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    for (final name in ['netme/player', 'plugins.flutter.io/path_provider']) {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(MethodChannel(name), (_) async => dir.path);
-    }
+    fakeFolders();
     final m = film(7, 'O Farol');
     await lib.ensure(m);
     final folder = Directory(p.join(dir.path, 'v'))..createSync();

@@ -2744,4 +2744,112 @@ const words = <String, (String, String)>{
     'Android refused the image.',
     'Android rechazó la imagen.'
   ),
+  'Saiu de Continuar.': (
+    'Removed from Continue.',
+    'Salió de Continuar.'
+  ),
+  'Marcar como concluído': (
+    'Mark as finished',
+    'Marcar como terminado'
+  ),
+  'Qual filme ou série é este?': (
+    'Which movie or series is this?',
+    '¿Qué película o serie es esta?'
+  ),
+  'Ligue o vídeo a um título para ele entrar nos Concluídos. Um vídeo pessoal só sai de Continuar.': (
+    'Link the video to a title so it goes into Finished. A personal video only leaves Continue.',
+    'Vincula el vídeo a un título para que entre en Terminados. Un vídeo personal solo sale de Continuar.'
+  ),
+  'É um vídeo pessoal': (
+    'It\'s a personal video',
+    'Es un vídeo personal'
+  ),
+  'Ver novamente': (
+    'Watch again',
+    'Volver a ver'
+  ),
+  'Vistos há pouco': (
+    'Recently watched',
+    'Vistos hace poco'
+  ),
+  'Vistos mais de uma vez': (
+    'Watched more than once',
+    'Vistos más de una vez'
+  ),
+  'Dos seus vídeos': (
+    'From your videos',
+    'De tus vídeos'
+  ),
+  'Temporadas concluídas': (
+    'Finished seasons',
+    'Temporadas terminadas'
+  ),
+  'Vistos em {0}': (
+    'Watched in {0}',
+    'Vistos en {0}'
+  ),
+  'Relatório': (
+    'Report',
+    'Informe'
+  ),
+  'Nada concluído ainda': (
+    'Nothing finished yet',
+    'Nada terminado todavía'
+  ),
+  'Os filmes e as temporadas que você terminar ficam guardados aqui, mesmo se você apagar o vídeo.': (
+    'Movies and seasons you finish are kept here, even if you delete the video.',
+    'Las películas y temporadas que termines se guardan aquí, aunque borres el vídeo.'
+  ),
+  'Buscar nos concluídos': (
+    'Search finished titles',
+    'Buscar en los terminados'
+  ),
+  'Gênero': (
+    'Genre',
+    'Género'
+  ),
+  'Selo': (
+    'Seal',
+    'Sello'
+  ),
+  'Origem': (
+    'Source',
+    'Origen'
+  ),
+  'Detectado sozinho': (
+    'Detected automatically',
+    'Detectado automáticamente'
+  ),
+  'Seus vídeos': (
+    'Your videos',
+    'Tus vídeos'
+  ),
+  'Marcado por você': (
+    'Marked by you',
+    'Marcado por ti'
+  ),
+  'Em blocos': (
+    'In rows',
+    'En bloques'
+  ),
+  'Todos': (
+    'All',
+    'Todos'
+  ),
+  '1 título concluído': (
+    '1 finished title',
+    '1 título terminado'
+  ),
+  '{0} títulos concluídos': (
+    '{0} finished titles',
+    '{0} títulos terminados'
+  ),
+  'Nenhum concluído com esses filtros': (
+    'No finished titles match these filters',
+    'Ningún terminado con esos filtros'
+  ),
+  'Tire algum filtro para ver mais.': (
+    'Remove a filter to see more.',
+    'Quita algún filtro para ver más.'
+  ),
 };

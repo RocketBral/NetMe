@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/lang.dart';
 import '../core/models.dart';
 import '../core/player_host.dart';
+import '../core/tmdb.dart';
 import '../core/video_name.dart';
 import '../core/videos.dart';
 import 'back_steps.dart';
@@ -273,6 +274,8 @@ class _StartedCard extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: () => playVideo(context, file),
+          onLongPress: () => videoOptions(context, file),
+          onSecondaryTap: () => videoOptions(context, file),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             VideoThumb(file, width: 180),
             const SizedBox(height: 6),
@@ -297,6 +300,8 @@ class VideoTile extends StatelessWidget {
     final t = Theme.of(context);
     return InkWell(
       onTap: () => playVideo(context, file),
+      onLongPress: () => videoOptions(context, file),
+      onSecondaryTap: () => videoOptions(context, file),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
         child: Row(children: [
@@ -328,6 +333,9 @@ class VideoTile extends StatelessWidget {
                     onTap: () => playVideo(context, file, fromStart: true),
                     child: Text(tr('Assistir do começo'))),
               PopupMenuItem(
+                  onTap: () => completeVideo(context, file),
+                  child: Text(tr('Marcar como concluído'))),
+              PopupMenuItem(
                   onTap: () => linkVideo(context, file),
                   child: Text(m == null ? tr('Ligar a um título') : tr('Ligar a outro título'))),
               if (m != null) ...[
@@ -339,8 +347,7 @@ class VideoTile extends StatelessWidget {
               ],
               const PopupMenuDivider(),
               PopupMenuItem(
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute<void>(builder: (_) => MediaInfoPage(file))),
+                  onTap: () => openMediaInfo(context, file),
                   child: Text(tr('Sobre a mídia'))),
               PopupMenuItem(
                   onTap: () => renameVideo(context, file), child: Text(tr('Renomear'))),
@@ -352,6 +359,86 @@ class VideoTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Ao segurar um vídeo, ou com o botão direito do mouse.
+Future<void> videoOptions(BuildContext context, VideoFile file) async {
+  final run = await showModalBottomSheet<void Function()>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (sheet) => SingleChildScrollView(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: Text(context.read<Videos>().matchOf(file)?.label ?? file.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: Theme.of(sheet).textTheme.titleMedium),
+        ),
+        for (final (icon, label, action) in [
+          (Icons.check_circle_outline, tr('Marcar como concluído'), () => completeVideo(context, file)),
+          (Icons.drive_file_rename_outline, tr('Renomear'), () => renameVideo(context, file)),
+          (Icons.delete_outline, tr('Apagar'), () => deleteVideo(context, file)),
+          (Icons.info_outline, tr('Sobre a mídia'), () => openMediaInfo(context, file)),
+        ])
+          ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              leading: Icon(icon),
+              title: Text(label),
+              onTap: () => Navigator.pop(sheet, action)),
+        const SizedBox(height: 12),
+      ]),
+    ),
+  );
+  if (context.mounted) run?.call();
+}
+
+Future<void> openMediaInfo(BuildContext context, VideoFile file) =>
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => MediaInfoPage(file)));
+
+/// Marca como visto. Se o app não sabe qual obra é, pergunta: um vídeo pessoal
+/// só sai de "Continuar", sem entrar nos Concluídos.
+Future<void> completeVideo(BuildContext context, VideoFile file) async {
+  final videos = context.read<Videos>();
+  final messenger = ScaffoldMessenger.of(context);
+  if (videos.matchOf(file) == null && parseFile(file.path).likely) {
+    try {
+      await videos.identify(file);
+    } on ApiException {
+      // Sem internet: pergunta.
+    }
+    if (!context.mounted) return;
+  }
+  if (videos.matchOf(file) == null) {
+    final link = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Qual filme ou série é este?')),
+        scrollable: true,
+        content: Text(tr(
+            'Ligue o vídeo a um título para ele entrar nos Concluídos. Um vídeo pessoal só sai de Continuar.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancelar'))),
+          TextButton(
+              onPressed: () => Navigator.pop(context, false), child: Text(tr('É um vídeo pessoal'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true), child: Text(tr('Ligar a um título'))),
+        ],
+      ),
+    );
+    if (link == null || !context.mounted) return;
+    if (link) {
+      await linkVideo(context, file);
+      if (videos.matchOf(file) == null) return;
+    }
+  }
+  final message = await videos.complete(file);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
 }
 
 Future<void> renameVideo(BuildContext context, VideoFile file) async {

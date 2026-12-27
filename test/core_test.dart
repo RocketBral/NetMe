@@ -380,6 +380,48 @@ void main() {
       expect(ids(wishShelves(lib.wishTitles)).length, 6);
     });
 
+    test('concluídos: obra vista, temporada inteira e blocos', () async {
+      final lib = await open('concluidos');
+      Meta show(int id, List<List<DateTime?>> seasons) => Meta(
+          tmdbId: id, isTv: true, title: 'S$id', originalTitle: 'S$id', fetchedAt: 1, seasons: [
+        for (final (i, eps) in seasons.indexed)
+          Season(i + 1, '', DateTime(2020), [
+            for (final (j, d) in eps.indexed) Episode(j + 1, '', 40, d),
+          ]),
+      ]);
+      final old = DateTime(2020), ahead = DateTime.now().add(const Duration(days: 9));
+      final open1 = show(1, [[old, old], [old, old]]); // só a primeira temporada
+      final airing = show(2, [[old, ahead]]); // em dia, mas ainda saindo
+      final whole = show(3, [[old]]);
+      await lib.watch(open1, [(1, 1), (1, 2), (2, 1)], DateTime(2025, 5));
+      await lib.watch(airing, [(1, 1)], DateTime(2025, 5));
+      await lib.watch(whole, [(1, 1)], DateTime(2024, 5));
+      await lib.watch(film(4, {}), [(0, 0)], null);
+      await lib.watch(film(5, {}), [(0, 0)], DateTime(2025, 6));
+      await lib.edit(film(5, {}), (e) => e.copyWith(dropped: true));
+      await lib.edit(film(6, {}), (e) => e.copyWith(wish: true));
+      expect(lib.find('tv:1')!.doneSeasons, [1]);
+      final done = lib.titles.where((w) => w.completed).toList();
+      expect({for (final w in done) w.id}, {'tv:1', 'tv:3', 'movie:4'});
+      final s = {for (final x in finishedShelves(done)) x.name: [for (final w in x.items) w.id]};
+      expect(s['Séries'], ['tv:1', 'tv:3']);
+      expect(s['Filmes'], ['movie:4']);
+      expect(s['Temporadas concluídas'], ['tv:1']);
+      expect(s['Vistos em 2024'], ['tv:3']);
+      expect(s['Sem data'], ['movie:4']);
+      expect(finishedShelves(done, Category.filme).map((x) => x.name), ['Sem data']);
+      // "Ver novamente": só às vezes, e nada recente nem do que não gostou.
+      await lib.watch(film(7, {}), [(0, 0)], DateTime.now());
+      await lib.watch(film(8, {}), [(0, 0)], DateTime(2023));
+      await lib.rate(film(8, {}), const Rating('movie:8', 0, seal: Seal.ruim));
+      final seen = [
+        for (var i = 0; i < 40; i++)
+          homeShelves(lib.titles, i).where((x) => x.name == 'Ver novamente').firstOrNull,
+      ];
+      expect(seen.nonNulls.length, inInclusiveRange(8, 32));
+      expect({for (final w in seen.nonNulls.first.items) w.id}, {'tv:3', 'movie:4'});
+    });
+
     test('versão do Sobre é a do pubspec', () {
       expect(File('pubspec.yaml').readAsStringSync(), contains('version: $appVersion+'));
     });

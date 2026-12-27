@@ -7,6 +7,7 @@ import 'package:netme/core/library.dart';
 import 'package:netme/core/models.dart';
 import 'package:netme/core/player_prefs.dart';
 import 'package:netme/core/words.dart';
+import 'package:netme/ui/finished.dart';
 import 'package:netme/ui/home.dart';
 import 'package:netme/ui/home_tab.dart';
 import 'package:netme/ui/profiles.dart';
@@ -54,6 +55,7 @@ void main() {
       for (final x in BarEffect.values) x.label,
       for (final x in Decoder.values) ...[if (!x.label.contains('W')) x.label, x.about],
       for (final x in Sort.values) x.label,
+      for (final x in Origin.values) x.label,
       for (final x in HomeTab.values) x.label,
       for (final x in RecapStyle.values) x.label,
       for (final (_, name) in PlayerPrefs.barColors) name,

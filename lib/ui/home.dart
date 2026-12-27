@@ -14,6 +14,7 @@ import '../core/videos.dart';
 import 'auto_seal.dart';
 import 'common.dart';
 import 'detail.dart';
+import 'finished.dart';
 import 'inbox.dart';
 import 'player/player_page.dart';
 import 'profiles.dart';
@@ -222,7 +223,9 @@ class _HomePageState extends State<HomePage> {
         )
       else ...[
         SliverList.builder(
-            itemCount: shelves.length, itemBuilder: (_, i) => ShelfRow(shelves[i])),
+            itemCount: shelves.length,
+            itemBuilder: (_, i) => ShelfRow(shelves[i],
+                onOpen: shelves[i].name == tr('Concluídos') ? () => openFinished(context) : null)),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
@@ -248,10 +251,19 @@ class _HomePageState extends State<HomePage> {
 void _openShelf(BuildContext context, Shelf shelf) => Navigator.push(
     context, MaterialPageRoute<void>(builder: (_) => ShelfPage(shelf)));
 
+/// Quando você viu pela última vez.
+String doneLabel(Work w) => switch (w.lastDone) {
+      final DateTime d => shortDate.format(d),
+      _ => tr('Sem data'),
+    };
+
 /// Um bloco horizontal, com o logo quando é de um serviço.
 class ShelfRow extends StatelessWidget {
-  const ShelfRow(this.shelf, {super.key});
+  const ShelfRow(this.shelf, {super.key, this.onOpen});
   final Shelf shelf;
+
+  /// No lugar da grade com todos os títulos do bloco.
+  final VoidCallback? onOpen;
   static const _width = 128.0;
 
   @override
@@ -262,7 +274,7 @@ class ShelfRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () => _openShelf(context, shelf),
+          onTap: onOpen ?? () => _openShelf(context, shelf),
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Row(children: [
@@ -282,13 +294,13 @@ class ShelfRow extends StatelessWidget {
         ),
       ),
       SizedBox(
-        height: _width * 1.5 + TitleCard.textHeight(context),
+        height: _width * 1.5 + TitleCard.textHeight(context, dated: shelf.dated),
         child: ListView.separated(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           scrollDirection: Axis.horizontal,
           itemCount: shelf.items.length,
           separatorBuilder: (_, _) => const SizedBox(width: 12),
-          itemBuilder: (_, i) => SizedBox(width: _width, child: TitleCard(shelf.items[i])),
+          itemBuilder: (_, i) => SizedBox(width: _width, child: TitleCard(shelf.items[i], dated: shelf.dated)),
         ),
       ),
     ]);
@@ -336,15 +348,16 @@ class _ShelfPageState extends State<ShelfPage> {
       body: CustomScrollView(slivers: [
         SliverToBoxAdapter(
             child: CategoryBar(all, category, (c) => setState(() => _category = c))),
-        TitleGrid(items),
+        TitleGrid(items, dated: widget.shelf.dated),
       ]),
     );
   }
 }
 
 class TitleGrid extends StatelessWidget {
-  const TitleGrid(this.items, {super.key});
+  const TitleGrid(this.items, {super.key, this.dated = false});
   final List<Work> items;
+  final bool dated;
   @override
   Widget build(BuildContext context) => SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
@@ -355,23 +368,31 @@ class TitleGrid extends StatelessWidget {
           return SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
-                mainAxisExtent: width * 1.5 + TitleCard.textHeight(context),
+                mainAxisExtent: width * 1.5 + TitleCard.textHeight(context, dated: dated),
                 crossAxisSpacing: gap,
                 mainAxisSpacing: 16),
             itemCount: items.length,
-            itemBuilder: (_, i) => TitleCard(items[i]),
+            itemBuilder: (_, i) => TitleCard(items[i], dated: dated),
           );
         }),
       );
 }
 
 class TitleCard extends StatelessWidget {
-  const TitleCard(this.title, {super.key});
+  const TitleCard(this.title, {super.key, this.dated = false});
   final Work title;
 
-  /// Altura das duas linhas abaixo da capa 2:3.
-  static double textHeight(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(22) + 32;
+  /// Mostra quando você viu e, numa série em aberto, as temporadas concluídas.
+  final bool dated;
+
+  /// Altura das linhas abaixo da capa 2:3.
+  static double textHeight(BuildContext context, {bool dated = false}) =>
+      MediaQuery.textScalerOf(context).scale(dated ? 40 : 22) + 32;
+
+  /// "T1", "T1–T3" ou "T1, T4".
+  static String seasonsLabel(List<int> s) => s.length > 1 && s.last - s.first == s.length - 1
+      ? '${tr('T{0}', [s.first])}–${tr('T{0}', [s.last])}'
+      : [for (final n in s) tr('T{0}', [n])].join(', ');
 
   @override
   Widget build(BuildContext context) {
@@ -398,6 +419,25 @@ class TitleCard extends StatelessWidget {
               Positioned(left: 6, top: 6, child: badge(Icons.lock, tr('Título oculto'))),
             if (title.allAuto)
               const Positioned(right: 6, bottom: 6, child: AutoSeal(size: 30)),
+            if (dated && title.meta.isTv && !title.finished)
+              Positioned(
+                left: 6,
+                right: 6,
+                bottom: 6,
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                        color: Colors.black87, borderRadius: BorderRadius.circular(6)),
+                    child: Text(seasonsLabel(title.doneSeasons),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ),
           ]),
         ),
         const SizedBox(height: 6),
@@ -405,6 +445,15 @@ class TitleCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+        if (dated)
+          Row(children: [
+            Icon(Icons.history,
+                size: 14, color: t.colorScheme.onSurfaceVariant, semanticLabel: tr('Visto')),
+            const SizedBox(width: 4),
+            Flexible(
+                child: Text(doneLabel(title),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: muted)),
+          ]),
         const SizedBox(height: 2),
         SizedBox(
           height: 22,

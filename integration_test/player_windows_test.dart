@@ -5,13 +5,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:netme/core/library.dart';
+import 'package:netme/core/models.dart';
 import 'package:netme/core/videos.dart';
 import 'package:netme/main.dart' as app;
 import 'package:netme/ui/player/player_page.dart';
@@ -93,8 +94,48 @@ void main() {
     expect(seconds, greaterThan(5));
     expect(image, isNotNull);
 
-    // NETME_PART roda só um trecho: formatos, avulsas ou controles.
+    // NETME_PART roda só um trecho: continuar, formatos, avulsas ou controles.
     final part = Platform.environment['NETME_PART'];
+    // ---- Continuar: segurar abre as opções ----
+    if (part == null || part == 'continuar') {
+      // Abrir a janela cancela o toque em andamento; sem isto, o teste descarta o
+      // aviso e o cartão fica esperando para sempre.
+      binding.shouldPropagateDevicePointerEvents = true;
+      final movie = named('(2019).mp4'), clip = named('h264.mp4'), short = named('vp9.webm');
+      const half = Progress(600, 3600, 600, 1);
+      await videos.saveProgress(movie, half);
+      await videos.saveProgress(clip, half);
+      await videos.saveProgress(short, const Progress(100, 200, 100, 1));
+      await wait(500);
+      expect(videos.started.length, 2, reason: 'menos de 5 minutos não aparece');
+      await videos.link(movie, Meta(tmdbId: 77, isTv: false, title: 'Parasita', originalTitle: 'Parasita', runtime: 132, fetchedAt: 1), 0, 0);
+      await wait(500);
+      await tester.longPress(find.text('Parasita').first, pointer: finger++);
+      await until(() => find.text('Marcar como concluído').evaluate().isNotEmpty, 'opções');
+      await wait(400);
+      for (final t in ['Renomear', 'Apagar', 'Sobre a mídia']) {
+        expect(find.text(t), findsOneWidget);
+      }
+      await shot('opcoes');
+      await tap(find.text('Marcar como concluído'));
+      await until(() => lib.find('movie:77')!.completed, 'concluir');
+      await wait(500);
+      await shot('concluido');
+      // Sem título: um vídeo pessoal só sai da lista.
+      await tester.tap(find.text('h264').first, pointer: finger++, buttons: kSecondaryButton);
+      await until(() => find.text('Marcar como concluído').evaluate().isNotEmpty, 'opções');
+      await wait(400);
+      await tap(find.text('Marcar como concluído'));
+      await until(() => find.text('É um vídeo pessoal').evaluate().isNotEmpty, 'pergunta');
+      await wait(400);
+      await shot('pessoal');
+      await tap(find.text('É um vídeo pessoal'));
+      await until(() => videos.started.isEmpty, 'sair de Continuar');
+      expect(lib.titles.where((w) => w.completed).length, 1);
+      binding.shouldPropagateDevicePointerEvents = false;
+      await wait(4500);
+      if (part != null) return;
+    }
     // ---- Formatos ----
     for (final f in videos.files.where((f) => p.basename(f.folder) == 'Formatos')) {
       if (part != null && part != 'formatos') break;
