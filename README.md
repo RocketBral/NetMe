@@ -4,6 +4,8 @@ Diário pessoal de filmes, séries, documentários e reality shows, para Windows
 
 Projeto pessoal e sem fins comerciais.
 
+Personal log of movies, series, documentaries and reality shows, for Windows and Android. The app is available in English: [how to install on Android](docs/install-android.md).
+
 - Nota de 0 a 100 e selo por temporada, com a média e o pior selo na página inicial
 - Busca em português ou no idioma original, com capas, episódios e duração
 - Início em blocos, como nos streamings, com filtro por categoria
@@ -27,14 +29,7 @@ São dois arquivos:
 - `NetMe-VERSÃO.apk`: abre direto no aparelho. Vem sem a detecção automática, que precisa do acesso a notificações. O Google Play Protect [bloqueia a instalação por arquivo](https://developers.google.com/android/play-protect/warning-dev-guidance) de apps que declaram esse acesso.
 - `NetMe-VERSÃO-com-deteccao.apk`: completo, para instalar pelo cabo. Um instala por cima do outro, sem perder dados, mas o primeiro tira a detecção.
 
-Para instalar pelo cabo:
-
-1. No aparelho, em **Configurações > Sobre o telefone > Informações do software**, toque 7 vezes em **Número de compilação**. Em outras marcas, o caminho pode mudar.
-2. Em **Opções do desenvolvedor**, ligue a **Depuração USB**.
-3. No PC, baixe e extraia o [Platform-Tools](https://developer.android.com/tools/releases/platform-tools) do Google, que traz o `adb`.
-4. Conecte o cabo e aceite o aviso no aparelho.
-5. Na pasta do `adb`, rode `.\adb install -r CAMINHO\NetMe-VERSÃO-com-deteccao.apk`.
-6. Terminado, desligue a Depuração USB se não for usar.
+Passo a passo: [português](docs/instalar-android.md) · [English](docs/install-android.md)
 
 No Windows, compile com os comandos da seção "Desenvolver". Os arquivos saem em `build/windows/x64/runner/Release` e `build/app/outputs/flutter-apk`.
 
