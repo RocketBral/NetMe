@@ -447,6 +447,7 @@ class _TrackingCard extends StatefulWidget {
 
 class _TrackingCardState extends State<_TrackingCard> with WidgetsBindingObserver {
   bool _access = true;
+  bool _available = true;
   bool _autostart = false;
 
   @override
@@ -468,11 +469,14 @@ class _TrackingCardState extends State<_TrackingCard> with WidgetsBindingObserve
   }
 
   Future<void> _check() async {
-    final access = await context.read<Tracker>().hasAccess();
+    final tracker = context.read<Tracker>();
+    final available = await tracker.available();
+    final access = await tracker.hasAccess();
     final auto = await getAutostart();
     if (mounted) {
       setState(() {
         _access = access;
+        _available = available;
         _autostart = auto;
       });
     }
@@ -487,6 +491,16 @@ class _TrackingCardState extends State<_TrackingCard> with WidgetsBindingObserve
   Widget build(BuildContext context) {
     context.watch<Library>();
     final tracker = context.read<Tracker>();
+    if (!_available) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.info_outline),
+          title: Text(tr('Esta versão não tem a detecção')),
+          subtitle: Text(tr(
+              'O Android bloqueia apps com acesso a notificações quando são instalados por arquivo. Para detectar sozinho o que você assiste, instale pelo cabo a versão com detecção. Seus dados continuam.')),
+        ),
+      );
+    }
     return Card(
       child: Column(children: [
         SwitchListTile(

@@ -17,6 +17,17 @@ enum VideoFit {
   String get label => tr(_label);
 }
 
+/// O que acontece quando o vídeo termina.
+enum Repeat {
+  nao('Sem repetição'),
+  este('Repetir este vídeo'),
+  todos('Repetir a pasta toda');
+
+  const Repeat(this._label);
+  final String _label;
+  String get label => tr(_label);
+}
+
 /// Quem transforma o arquivo em imagem: o chip do aparelho ou o processador.
 enum Decoder {
   auto('Auto', 'Automático', 'O app escolhe o melhor para cada vídeo.', 'auto-safe', 'auto-safe'),
@@ -41,6 +52,11 @@ enum Decoder {
 enum BarEffect {
   sabre('Sabre de luz'),
   laser('Laser'),
+  onda('Onda'),
+  espectro('Espectro'),
+  pulso('Pulso'),
+  sonar('Sonar'),
+  impacto('Impacto'),
   energia('Energia'),
   raio('Raio'),
   arcoIris('Arco-íris'),
@@ -68,6 +84,8 @@ class PlayerPrefs {
     this.bar = BarEffect.sabre,
     this.barColor = 0xFFFF1A24,
     this.remaining = false,
+    this.repeat = Repeat.nao,
+    this.hold = 2,
   });
 
   /// Segundos que se pode escolher para avançar e voltar.
@@ -98,6 +116,10 @@ class PlayerPrefs {
 
   /// À esquerda da barra, quanto falta no lugar de quanto já passou.
   final bool remaining;
+  final Repeat repeat;
+
+  /// Velocidade ao segurar a tela: a última que você escolheu nesse gesto.
+  final double hold;
 
   /// Duas linhas cheias no painel do reprodutor.
   static const barColors = [
@@ -142,7 +164,9 @@ class PlayerPrefs {
           VideoFit? fit,
           BarEffect? bar,
           int? barColor,
-          bool? remaining}) =>
+          bool? remaining,
+          Repeat? repeat,
+          double? hold}) =>
       PlayerPrefs(
         size: size ?? this.size,
         color: color ?? this.color,
@@ -158,6 +182,8 @@ class PlayerPrefs {
         bar: bar ?? this.bar,
         barColor: barColor ?? this.barColor,
         remaining: remaining ?? this.remaining,
+        repeat: repeat ?? this.repeat,
+        hold: hold ?? this.hold,
       );
 
   factory PlayerPrefs.load(Store store) {
@@ -180,6 +206,8 @@ class PlayerPrefs {
       bar: BarEffect.values.asNameMap()[j['bar']] ?? d.bar,
       barColor: j['barColor'] as int? ?? d.barColor,
       remaining: j['remaining'] as bool? ?? d.remaining,
+      repeat: Repeat.values.asNameMap()[j['repeat']] ?? d.repeat,
+      hold: number('hold', d.hold),
     );
   }
 
@@ -200,5 +228,7 @@ class PlayerPrefs {
         'bar': bar.name,
         'barColor': barColor,
         'remaining': remaining,
+        'repeat': repeat.name,
+        'hold': hold,
       }));
 }

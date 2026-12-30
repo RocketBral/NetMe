@@ -19,6 +19,7 @@ import '../../core/library.dart';
 import '../../core/media_info.dart';
 import '../../core/player_host.dart';
 import '../../core/player_prefs.dart';
+import '../../core/store.dart';
 import '../../core/subtitles.dart';
 import '../../core/tmdb.dart';
 import '../../core/videos.dart';
@@ -26,8 +27,10 @@ import '../../core/video_name.dart';
 import '../common.dart';
 import '../pick.dart';
 import 'media_info_view.dart';
+import 'frame_peek.dart';
 import 'panels.dart';
 import 'seek_bar.dart';
+import 'sound_reader.dart';
 import 'subtitle_style.dart';
 
 /// Abre o vídeo com os outros da mesma pasta na sequência.
@@ -57,6 +60,8 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   late final _videos = context.read<Videos>();
   late final _library = context.read<Library>();
   late final _store = _library.store;
+  @visibleForTesting
+  Store get store => _store;
   late PlayerPrefs prefs = PlayerPrefs.load(_store);
   late final player = Player(configuration: const PlayerConfiguration(title: 'NetMe'));
   late final _view = VideoController(player,
@@ -128,6 +133,19 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   PointerDeviceKind? _tapKind;
   bool _full = false;
 
+  /// Só existe enquanto o efeito da barra reage ao som.
+  SoundReader? _sound;
+  @visibleForTesting
+  SoundReader? get sound => _sound;
+
+  /// Quadros debaixo do mouse. Só nasce quando ele passa pela barra.
+  FramePeek? _peek;
+
+  // Segurar a tela para acelerar.
+  bool _holding = false;
+  bool _kept = false;
+  Offset _holdFrom = Offset.zero;
+
   /// Volume do reprodutor, só no computador. No Android vale o do aparelho.
   late double _volume = double.tryParse(_store.local('playerVolume') ?? '') ?? 1;
   bool _muted = false;
@@ -148,6 +166,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         _host.playing(v);
         if (!v && ready) _save(quiet: true);
         setState(() => playing = v);
+        if (ready) _listen(player.state.position);
         if (v) _autoHide();
       }),
       player.stream.position.listen(_tick),
@@ -174,6 +193,8 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     }
     _host.onPause(null);
     _host.close();
+    _sound?.close();
+    _peek?.close();
     _keys.dispose();
     if (_full) windowManager.setFullScreen(false);
     SystemChrome.setPreferredOrientations(const []);
@@ -457,14 +478,33 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     final was = prefs;
     setState(() => prefs = v);
     if (v.decoder != was.decoder) await mpv.setProperty('hwdec', v.decoder.mpv);
+    if (ready && v.bar != was.bar) _listen(player.state.position);
     if (v.original != was.original) await _applyDrawing(_selected('sub'));
     await v.save(_store);
+  }
+
+  /// Liga e desliga a leitura do som conforme o efeito da barra.
+  void _listen(Duration at) {
+    if (prefs.bar != BarEffect.espectro) {
+      if (_sound case final old?) {
+        setState(() => _sound = null);
+        unawaited(old.close());
+      }
+      return;
+    }
+    // Com a barra escondida, não há por que ler o vídeo duas vezes.
+    if (!_controls && _panel != _Panel.bar && _seekTo == null) return;
+    final track = _selected('audio');
+    if (track == null) return;
+    if (_sound == null) setState(() => _sound = SoundReader(() => _host.cache('som')));
+    _sound!.sync(file.path, track.id, at, player.state.duration, playing, speed);
   }
 
   // ---- Registro ----
 
   void _tick(Duration at) {
     if (!ready) return;
+    _listen(at);
     final now = at.inMilliseconds / 1000, step = now - _last;
     _last = now;
     if (_seekTo != null) return; // arrastar não conta como assistir
@@ -494,8 +534,28 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (message != null) _say(Icons.check_circle_outline, message);
   }
 
+  /// O vídeo que vem depois deste.
+  int? get _following => _index + 1 < widget.playlist.length
+      ? _index + 1
+      : prefs.repeat == Repeat.todos && widget.playlist.length > 1
+          ? 0
+          : null;
+
+  Future<void> _again() async {
+    // Continua marcado como visto: repetir não enche o registro.
+    final turn = _turn;
+    await player.seek(Duration.zero);
+    if (mounted && turn == _turn) await player.play();
+  }
+
   void _ended() {
-    if (_index + 1 >= widget.playlist.length || !prefs.autoNext) {
+    _holdStop();
+    if (prefs.repeat == Repeat.este ||
+        prefs.repeat == Repeat.todos && widget.playlist.length == 1) {
+      unawaited(_again());
+      return;
+    }
+    if (_following == null || !prefs.autoNext && prefs.repeat != Repeat.todos) {
       return setState(() => _controls = true);
     }
     setState(() {
@@ -505,7 +565,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     });
     _nextTimer?.cancel();
     _nextTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_nextIn == 1) return unawaited(_open(_index + 1));
+      if (_nextIn == 1) return unawaited(_open(_following ?? _index, fromStart: _following == 0));
       setState(() => _nextIn = _nextIn! - 1);
     });
   }
@@ -701,6 +761,75 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   void _sayVolume(double v) =>
       _say(v == 0 ? Icons.volume_off : Icons.volume_up, '${(v * 100).round()}%', 1);
 
+  // Segurar a tela acelera. Para os lados troca a velocidade, para baixo mantém.
+
+  static const _holdStep = 46.0;
+
+  void _holdStart(Offset at) {
+    if (!playing || _panel != null || _seekTo != null) return;
+    _hide?.cancel();
+    setState(() {
+      _holding = true;
+      _kept = false;
+      _controls = false;
+      _toast = null;
+    });
+    _holdFrom = at;
+    _host.vibrate();
+    setSpeed(prefs.hold);
+  }
+
+  void _holdMove(Offset at) {
+    if (!_holding || _kept) return;
+    final d = at - _holdFrom;
+    if (d.dy > 56 && d.dy > d.dx.abs()) {
+      setState(() => _kept = true);
+      _host.vibrate(twice: true);
+      return;
+    }
+    // Cada trecho andado vale uma referência, e a conta recomeça dali.
+    final steps = (d.dx / _holdStep).truncate();
+    if (steps == 0) return;
+    _holdFrom = Offset(_holdFrom.dx + _holdStep * steps, at.dy);
+    final marks = [for (final m in SpeedStrip.marks) m.$1];
+    var next = speed;
+    for (var i = 0; i < steps.abs(); i++) {
+      next = steps > 0
+          ? marks.firstWhere((m) => m > next + .01, orElse: () => next)
+          : marks.lastWhere((m) => m < next - .01, orElse: () => next);
+    }
+    if (next == speed) return;
+    _host.vibrate();
+    setSpeed(next);
+    setPrefs(prefs.copyWith(hold: next));
+  }
+
+  void _holdStop() {
+    if (!_holding) return;
+    setState(() => _holding = false);
+    if (!_kept) setSpeed(1);
+  }
+
+  void _cycleFit() {
+    final next = VideoFit.values[(prefs.fit.index + 1) % VideoFit.values.length];
+    setPrefs(prefs.copyWith(fit: next));
+    _say(Icons.aspect_ratio, next.label, 2);
+    _autoHide();
+  }
+
+  void _cycleRepeat() {
+    final next = Repeat.values[(prefs.repeat.index + 1) % Repeat.values.length];
+    setPrefs(prefs.copyWith(repeat: next));
+    _say(_repeatIcon(next), next.label, 2);
+    _autoHide();
+  }
+
+  static IconData _repeatIcon(Repeat r) => switch (r) {
+        Repeat.nao => Icons.repeat,
+        Repeat.este => Icons.repeat_one_on_outlined,
+        Repeat.todos => Icons.repeat_on_outlined,
+      };
+
   // ---- Computador ----
 
   void setVolume(double v, {bool say = true}) {
@@ -779,7 +908,8 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       LogicalKeyboardKey.keyM when _desktop => _mute,
       LogicalKeyboardKey.keyL => _swapSubtitle,
       LogicalKeyboardKey.keyS => screenshot,
-      LogicalKeyboardKey.keyN when _index + 1 < widget.playlist.length => () => _open(_index + 1),
+      LogicalKeyboardKey.keyN when _following != null => () => _open(_following!),
+      LogicalKeyboardKey.keyR => _cycleRepeat,
       LogicalKeyboardKey.keyP when _index > 0 => () => _open(_index - 1),
       LogicalKeyboardKey.bracketRight => () => _faster(.25),
       LogicalKeyboardKey.bracketLeft => () => _faster(-.25),
@@ -914,7 +1044,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       key: const ValueKey('controles'),
                       child: _controlsView(box, onlyBar: scrubbing || panel == _Panel.bar)),
                 if (_nextIn != null && panel == null && !_locked) _nextCard(),
-                if (panel == _Panel.speed)
+                if (panel == _Panel.speed || _holding)
                   _speedStrip()
                 else if (panel != null && panel != _Panel.subtitle)
                   _card(box, panel)
@@ -971,7 +1101,27 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 constraints: const BoxConstraints(maxWidth: 720),
                 child: Padding(
                     padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
-                    child: SpeedStrip(speed, setSpeed)),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      SpeedStrip(speed, setSpeed),
+                      if (_holding)
+                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Icon(_kept ? Icons.check : Icons.keyboard_double_arrow_down,
+                              size: 18, color: Colors.white),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                                _kept
+                                    ? tr('Velocidade mantida')
+                                    : tr('Deslize para baixo para manter'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    shadows: [Shadow(blurRadius: 6)])),
+                          ),
+                        ]),
+                    ])),
               ),
             ),
           ),
@@ -980,7 +1130,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   /// Painel solto: embaixo o que abre pelos botões de baixo, no alto o resto.
   Widget _card(BoxConstraints box, _Panel panel) {
-    final low = panel == _Panel.work || panel == _Panel.fit;
+    final low = panel == _Panel.fit;
     final width = switch (panel) {
       _Panel.tracks || _Panel.browser => 640.0,
       _Panel.work => 480.0,
@@ -1022,8 +1172,8 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     final low = styling && !wide ? box.maxHeight * .55 : 0.0;
     final busy = _locked
         ? 0.0
-        : _panel == _Panel.speed || (_controls && _panel == null && _seekTo == null)
-            ? 130.0
+        : _panel == _Panel.speed || _holding || (_controls && _panel == null && _seekTo == null)
+            ? (_holding ? 160.0 : 130.0)
             : _seekTo != null || _panel == _Panel.bar
                 ? 110.0
                 : 0.0;
@@ -1058,6 +1208,8 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             setVolume(_volume - e.scrollDelta.dy.sign * .05);
           }
         },
+        // O sistema pode tomar o toque: sem isto a velocidade ficaria presa.
+        onPointerCancel: (_) => _holdStop(),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (d) => _tapKind = d.kind,
@@ -1069,6 +1221,9 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   _tapKind = d.kind;
                 },
           onDoubleTap: _locked || !ready ? null : () => _doubleTap(box.maxWidth),
+          onLongPressStart: _locked || !ready ? null : (d) => _holdStart(d.localPosition),
+          onLongPressMoveUpdate: _locked || !ready ? null : (d) => _holdMove(d.localPosition),
+          onLongPressEnd: _locked || !ready ? null : (_) => _holdStop(),
           child: _drags(box),
         ),
       );
@@ -1159,14 +1314,14 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(tr('A seguir em {0} s', [_nextIn])),
                 const SizedBox(height: 4),
-                Text(_title(widget.playlist[_index + 1]),
+                Text(_title(widget.playlist[_following ?? _index]),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   FilledButton(
-                      onPressed: () => _open(_index + 1), child: Text(tr('Assistir agora'))),
+                      onPressed: () => _open(_following ?? _index), child: Text(tr('Assistir agora'))),
                   const SizedBox(width: 8),
                   TextButton(
                       onPressed: () {
@@ -1200,7 +1355,6 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         maintainAnimation: true,
         maintainSize: true,
         child: child);
-    final last = widget.playlist.length - 1;
     return Stack(children: [
       Positioned.fill(
           child: IgnorePointer(
@@ -1240,6 +1394,8 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       overflow: TextOverflow.ellipsis,
                       style: text.titleMedium?.copyWith(color: Colors.white))),
               if (ready) ...[
+                if (_videos.canIdentify)
+                  button(Icons.album_outlined, tr('Obra'), () => _show(_Panel.work)),
                 button(Icons.subtitles_outlined, tr('Áudio e legenda'), () => _show(_Panel.tracks)),
                 button(Icons.more_vert, tr('Mais opções'), () => _show(_Panel.menu)),
               ],
@@ -1273,6 +1429,10 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                     at: _seekTo ?? player.state.position,
                     total: player.state.duration,
                     prefs: prefs,
+                    sound: _sound,
+                    peek: _desktop && _seekTo == null
+                        ? (at) => FrameCard(_peek ??= FramePeek(prefs.decoder), file.path, at)
+                        : null,
                     onStart: _scrubStart,
                     onMove: _scrubTo,
                     onEnd: _scrubEnd,
@@ -1307,8 +1467,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                           child: Text(speedLabel(speed),
                               style: const TextStyle(fontWeight: FontWeight.w700))),
                     ),
-                  if (_videos.canIdentify)
-                    button(Icons.album_outlined, tr('Obra'), () => _show(_Panel.work)),
+                  button(_repeatIcon(prefs.repeat), tr('Repetição'), _cycleRepeat),
                   if (!_desktop)
                     button(Icons.lock_outline, tr('Travar a tela'), () {
                       setState(() {
@@ -1318,7 +1477,20 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       _say(Icons.lock_outline,
                           tr('Tela travada. Toque para ver o botão de destravar.'));
                     }),
-                  button(Icons.aspect_ratio, tr('Preenchimento'), () => _show(_Panel.fit)),
+                  Tooltip(
+                    message: tr('Preenchimento'),
+                    // Segurar é do menu, não da dica.
+                    triggerMode: TooltipTriggerMode.manual,
+                    child: GestureDetector(
+                      onSecondaryTap: () => _show(_Panel.fit),
+                      child: IconButton(
+                          iconSize: 26,
+                          color: Colors.white,
+                          icon: const Icon(Icons.aspect_ratio),
+                          onPressed: _cycleFit,
+                          onLongPress: () => _show(_Panel.fit)),
+                    ),
+                  ),
                   Expanded(
                     child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                       if (_desktop)
@@ -1326,7 +1498,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                             _full ? tr('Sair da tela cheia') : tr('Tela cheia'),
                             () => _fullScreen(!_full), size: 30),
                       button(Icons.skip_next, tr('Próximo vídeo'),
-                          _index < last ? () => _open(_index + 1) : null, size: 30),
+                          _following == null ? null : () => _open(_following!), size: 30),
                     ]),
                   ),
                 ])),

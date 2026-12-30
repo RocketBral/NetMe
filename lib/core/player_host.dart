@@ -55,6 +55,9 @@ abstract class PlayerHost {
   void playing(bool on) => _channel.invokeMethod<void>('playing', on);
   void close() => _channel.invokeMethod<void>('close');
 
+  /// Um toque leve, ou dois rápidos com [twice]. No computador não há o que vibrar.
+  void vibrate({bool twice = false}) {}
+
   /// Ligação, outro app tocando ou fone desconectado.
   void onPause(Future<void> Function()? pause) => _channel.setMethodCallHandler(pause == null
       ? null
@@ -78,6 +81,8 @@ class _Android extends PlayerHost {
       await _channel.invokeMethod<String>('readText', path) ?? '';
   @override
   Future<void> fonts(String dir) => _channel.invokeMethod<String>('fonts', dir);
+  @override
+  void vibrate({bool twice = false}) => _channel.invokeMethod<void>('vibrate', twice);
   @override
   String get subtitleFont => 'Roboto';
   @override

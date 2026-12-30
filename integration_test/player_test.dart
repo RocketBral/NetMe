@@ -6,7 +6,7 @@
 //   Filmes/    um "... (2019).mp4" e um "quebrado.mp4" que não abre
 //              e um "Sunken.City.S02E03.Capitulo.2020.1080p.mp4" para o servidor de mentira
 //              (adb reverse tcp:8099 tcp:8099, com --dart-define=TMDB_BASE=http://localhost:8099/3)
-// `parte.txt` com "formatos", "legendas", "registro", "gestos" ou "tela" roda só aquele trecho.
+// `parte.txt` com "som", "formatos", "legendas", "registro", "gestos" ou "tela" roda só aquele trecho.
 // Ao ler "GRANT" no log, dê a permissão:
 //   adb shell appops set br.netme.netme MANAGE_EXTERNAL_STORAGE allow
 // O emulador pode não criar a tela do mpv; use um aparelho real se o vídeo sair preto.
@@ -30,6 +30,9 @@ import 'package:netme/ui/player/subtitle_style.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+
+import 'gestos.dart';
+import 'som.dart';
 
 const root = '/storage/emulated/0/Movies/NetMeTeste';
 
@@ -143,6 +146,35 @@ void main() {
     String subtitle() => find.byType(SubtitleText).evaluate().isEmpty
         ? ''
         : tester.widget<SubtitleText>(find.byType(SubtitleText).first).text;
+
+    if (part('som') && Directory('$root/Som').existsSync()) {
+      await checkEffects(tester, '$root/Som',
+          state: state, open: open, close: close, wait: wait, shot: shot);
+      if (only == 'som') return;
+    }
+
+    if (part('segurar')) {
+      await open(named('S01E01.mkv'));
+      await until(() => state().player.state.position.inMilliseconds > 500, 'tocar');
+      await until(
+        () => MediaQuery.orientationOf(state().context) == Orientation.landscape,
+        'deitar',
+      );
+      await wait(600);
+      await checkHold(tester, state: state, wait: wait, shot: shot);
+      var finger = 1200;
+      await checkButtons(tester, state: state, wait: wait, shot: shot, controls: () async {
+        // Um toque no vídeo alterna os botões, que somem sozinhos.
+        for (var i = 0; i < 2 && find.byType(SeekBar).evaluate().isEmpty; i++) {
+          final size = tester.getSize(find.byType(PlayerPage));
+          await tester.tapAt(Offset(size.width / 2, size.height * .3), pointer: finger++);
+          await wait(500);
+          await tester.pump();
+        }
+      });
+      await close();
+      if (only == 'segurar') return;
+    }
 
     if (part('formatos')) {
       // ---- Formatos ----
@@ -467,7 +499,7 @@ void main() {
       // ---- Ordem e lugar dos botões ----
       double x(String tip) => tester.getCenter(find.byTooltip(tip)).dx;
       final middle = [
-        for (final t in ['Capturar imagem', 'Velocidade', 'Obra', 'Travar a tela', 'Preenchimento'])
+        for (final t in ['Capturar imagem', 'Velocidade', 'Repetição', 'Travar a tela', 'Preenchimento'])
           x(t),
       ];
       expect([...middle]..sort(), middle);

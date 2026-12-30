@@ -88,6 +88,8 @@ class KeysPanel extends StatelessWidget {
           ('[  ]', tr('Mais devagar, mais rápido')),
           ('P  N', tr('Vídeo anterior e próximo')),
           ('S', tr('Capturar imagem')),
+          ('R', tr('Repetição')),
+          (tr('Segurar o clique'), tr('Acelerar; para os lados muda, para baixo mantém')),
           ('Home', tr('Voltar ao começo')),
           ('Esc', tr('Sair da tela cheia ou do vídeo')),
         ])

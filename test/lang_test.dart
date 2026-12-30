@@ -53,6 +53,7 @@ void main() {
       for (final x in Status.values) x.label,
       for (final x in VideoFit.values) x.label,
       for (final x in BarEffect.values) x.label,
+      for (final x in Repeat.values) x.label,
       for (final x in Decoder.values) ...[if (!x.label.contains('W')) x.label, x.about],
       for (final x in Sort.values) x.label,
       for (final x in Origin.values) x.label,

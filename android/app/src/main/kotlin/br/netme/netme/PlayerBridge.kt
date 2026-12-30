@@ -19,6 +19,8 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.MediaStore
 import android.provider.Settings
 import android.view.WindowManager
@@ -72,6 +74,7 @@ class PlayerBridge(private val activity: Activity, messenger: BinaryMessenger) {
                 result.success(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / max)
             }
             "playing" -> { playing(call.arguments == true); result.success(null) }
+            "vibrate" -> { vibrate(call.arguments == true); result.success(null) }
             "close" -> {
                 playing(false)
                 releaseFocus()
@@ -97,6 +100,20 @@ class PlayerBridge(private val activity: Activity, messenger: BinaryMessenger) {
         releaseFocus()
         channel.setMethodCallHandler(null)
         worker.shutdown()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrate(twice: Boolean) {
+        val motor = activity.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        if (!motor.hasVibrator()) return
+        when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O ->
+                if (twice) motor.vibrate(longArrayOf(0, 35, 80, 35), -1) else motor.vibrate(18)
+            twice -> motor.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 35, 80, 35), -1))
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                motor.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+            else -> motor.vibrate(VibrationEffect.createOneShot(18, 90))
+        }
     }
 
     // ---- Arquivos ----

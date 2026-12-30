@@ -327,6 +327,9 @@ class Tracker {
     on ? start() : await stop();
   }
 
+  /// No Android, só a versão instalada pelo cabo traz a detecção.
+  Future<bool> available() async =>
+      !Platform.isAndroid || await _channel.invokeMethod<bool>('canDetect') == true;
   Future<bool> hasAccess() async =>
       !Platform.isAndroid || await _channel.invokeMethod<bool>('hasAccess') == true;
   Future<void> openAccessSettings() => _channel.invokeMethod('openAccessSettings');

@@ -22,6 +22,20 @@ Projeto pessoal e sem fins comerciais.
 
 No Android, baixe o APK em [Releases](https://github.com/RocketBral/NetMe/releases). Ele serve para aparelhos de 64 bits (arm64).
 
+São dois arquivos:
+
+- `NetMe-VERSÃO.apk`: abre direto no aparelho. Vem sem a detecção automática, que precisa do acesso a notificações. O Google Play Protect [bloqueia a instalação por arquivo](https://developers.google.com/android/play-protect/warning-dev-guidance) de apps que declaram esse acesso.
+- `NetMe-VERSÃO-com-deteccao.apk`: completo, para instalar pelo cabo. Um instala por cima do outro, sem perder dados, mas o primeiro tira a detecção.
+
+Para instalar pelo cabo:
+
+1. No aparelho, em **Configurações > Sobre o telefone > Informações do software**, toque 7 vezes em **Número de compilação**. Em outras marcas, o caminho pode mudar.
+2. Em **Opções do desenvolvedor**, ligue a **Depuração USB**.
+3. No PC, baixe e extraia o [Platform-Tools](https://developer.android.com/tools/releases/platform-tools) do Google, que traz o `adb`.
+4. Conecte o cabo e aceite o aviso no aparelho.
+5. Na pasta do `adb`, rode `.\adb install -r CAMINHO\NetMe-VERSÃO-com-deteccao.apk`.
+6. Terminado, desligue a Depuração USB se não for usar.
+
 No Windows, compile com os comandos da seção "Desenvolver". Os arquivos saem em `build/windows/x64/runner/Release` e `build/app/outputs/flutter-apk`.
 
 Para ter um instalador, com atalho no menu Iniciar, use o [Inno Setup 6](https://jrsoftware.org/isinfo.php) depois de compilar: `ISCC windows\installer\netme.iss /DVersion=1.6.0`. Ele sai em `dist`.
@@ -40,9 +54,11 @@ A aba **Vídeos** procura os vídeos do aparelho. No Windows, começa pelas past
 - Legendas da mesma pasta com o mesmo título entram sozinhas, também em codificações antigas
 - Escolha de áudio e legenda, com sincronia, velocidade, cor, tamanho e fundo da legenda
 - Decodificador automático, HW+, HW ou SW
-- No Windows: clique pausa, clique duplo ou F abre em tela cheia, a roda do mouse muda o volume. Os outros atalhos estão nos 3 pontinhos.
+- No Windows: clique pausa, clique duplo ou F abre em tela cheia, a roda do mouse muda o volume. Os outros atalhos estão nos 3 pontinhos. Com o mouse em cima da barra de reprodução aparece o quadro daquela posição
 - Gestos no Android: deslize para os lados para avançar ou voltar vendo os quadros, no lado esquerdo para o brilho e no direito para o volume; toque duas vezes para pular alguns segundos
-- Barra de reprodução com efeitos, como sabre de luz e laser, nos 3 pontinhos
+- Segure a tela para acelerar e solte para voltar ao normal. Sem soltar, deslize para os lados para trocar a velocidade ou para baixo para mantê-la. O app lembra a última velocidade usada assim
+- Repetição do vídeo ou da pasta toda, e preenchimento da tela que muda a cada toque (segure para ver a lista)
+- Barra de reprodução com efeitos, como sabre de luz, onda, sonar, pulso cardíaco e um espectro que reage ao som, nos 3 pontinhos
 - Tempos separados para voltar e para avançar
 - Renomear, apagar e ver os detalhes de cada vídeo. No Windows, o apagado vai para a Lixeira
 - O nome do arquivo liga o vídeo ao título. Se ele não está na biblioteca e há chave do TMDB, o app procura lá, enviando só o nome lido de arquivos com jeito de filme ou episódio. O botão do disco mostra a obra e deixa trocar. Ao chegar a 95%, com pelo menos metade assistida, o app marca como visto
@@ -74,6 +90,7 @@ flutter test
 dart run tool/fake_tmdb.dart     # servidor fictício, para usar sem chave
 flutter build windows --release
 flutter build apk --release --target-platform android-arm64
+flutter build apk --release --target-platform android-arm64 -P deteccao=true   # com a detecção, pelo cabo
 ```
 
 O percurso completo de teste está em `integration_test/app_test.dart` e o do reprodutor em `integration_test/player_test.dart` (Android) e `player_windows_test.dart`, com as instruções no topo.

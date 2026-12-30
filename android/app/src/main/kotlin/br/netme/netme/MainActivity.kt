@@ -25,6 +25,7 @@ class MainActivity : FlutterFragmentActivity() {
                         SessionLog.setEnabled(this, call.arguments == true)
                         result.success(null)
                     }
+                    "canDetect" -> result.success(canDetect())
                     "hasAccess" -> result.success(hasAccess())
                     "openAccessSettings" -> {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -81,6 +82,11 @@ class MainActivity : FlutterFragmentActivity() {
         multicast?.release()
         super.onStop()
     }
+
+    /** O APK feito para abrir no aparelho vem sem o serviço de detecção. */
+    private fun canDetect() = runCatching {
+        packageManager.getServiceInfo(ComponentName(this, MediaWatcherService::class.java), 0)
+    }.isSuccess
 
     private fun hasAccess(): Boolean {
         val me = ComponentName(this, MediaWatcherService::class.java)

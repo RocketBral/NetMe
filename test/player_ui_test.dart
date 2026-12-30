@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:netme/core/player_prefs.dart';
@@ -130,5 +131,35 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('o quadro segue o mouse em cima da barra e some fora dela', (tester) async {
+    await pump(
+        tester,
+        SeekBar(
+            at: Duration.zero,
+            total: const Duration(minutes: 40),
+            prefs: const PlayerPrefs(bar: BarEffect.simples),
+            onStart: () {},
+            onMove: (_) {},
+            onEnd: () {},
+            onSkip: (_) {},
+            onSwapTime: () {},
+            peek: (at) => SizedBox(width: 208, height: 117, child: Text('quadro ${clock(at)}'))),
+        width: 700);
+    final bar = tester.getRect(find.byType(GlowBar));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(bar.center);
+    await tester.pump();
+    final card = tester.getRect(find.text('quadro 20:00'));
+    expect(card.center.dx, closeTo(bar.center.dx, 1));
+    expect(card.bottom, lessThan(bar.center.dy));
+    await mouse.moveTo(Offset(bar.right - 2, bar.center.dy));
+    await tester.pump();
+    expect(tester.getRect(find.textContaining('quadro')).right, lessThanOrEqualTo(bar.right + .1));
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(find.textContaining('quadro'), findsNothing);
   });
 }

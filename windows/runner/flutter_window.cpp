@@ -79,7 +79,11 @@ void HandlePlayer(HWND hwnd, const flutter::MethodCall<EncodableValue>& call,
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() {
+  // Quitting from the tray leaves the window open. Clear the controller before it
+  // goes away, or the messages sent meanwhile reach a dead engine.
+  FlutterWindow::OnDestroy();
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {

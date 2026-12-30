@@ -272,6 +272,66 @@ const words = <String, (String, String)>{
     'Laser',
     'Láser'
   ),
+  'Sem repetição': (
+    'No repeat',
+    'Sin repetición'
+  ),
+  'Repetir este vídeo': (
+    'Repeat this video',
+    'Repetir este video'
+  ),
+  'Repetir a pasta toda': (
+    'Repeat the whole folder',
+    'Repetir toda la carpeta'
+  ),
+  'Repetição': (
+    'Repeat',
+    'Repetición'
+  ),
+  'Velocidade mantida': (
+    'Speed kept',
+    'Velocidad mantenida'
+  ),
+  'Deslize para baixo para manter': (
+    'Swipe down to keep it',
+    'Desliza hacia abajo para mantenerla'
+  ),
+  'Segurar o clique': (
+    'Hold the click',
+    'Mantener el clic'
+  ),
+  'Acelerar; para os lados muda, para baixo mantém': (
+    'Speed up; sideways changes it, down keeps it',
+    'Acelerar; a los lados cambia, abajo mantiene'
+  ),
+  'Esta versão não tem a detecção': (
+    'This version has no detection',
+    'Esta versión no tiene la detección'
+  ),
+  'O Android bloqueia apps com acesso a notificações quando são instalados por arquivo. Para detectar sozinho o que você assiste, instale pelo cabo a versão com detecção. Seus dados continuam.': (
+    'Android blocks apps with notification access when they are installed from a file. To detect what you watch automatically, install the version with detection over the cable. Your data stays.',
+    'Android bloquea las apps con acceso a notificaciones cuando se instalan desde un archivo. Para detectar solo lo que ves, instala por cable la versión con detección. Tus datos se conservan.'
+  ),
+  'Espectro': (
+    'Spectrum',
+    'Espectro'
+  ),
+  'Pulso': (
+    'Pulse',
+    'Pulso'
+  ),
+  'Sonar': (
+    'Sonar',
+    'Sonar'
+  ),
+  'Impacto': (
+    'Impact',
+    'Impacto'
+  ),
+  'Onda': (
+    'Wave',
+    'Onda'
+  ),
   'Energia': (
     'Energy',
     'Energía'

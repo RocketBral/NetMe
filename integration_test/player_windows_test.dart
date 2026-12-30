@@ -15,6 +15,8 @@ import 'package:netme/core/library.dart';
 import 'package:netme/core/models.dart';
 import 'package:netme/core/videos.dart';
 import 'package:netme/main.dart' as app;
+import 'package:netme/core/player_prefs.dart';
+import 'package:netme/ui/player/frame_peek.dart';
 import 'package:netme/ui/player/player_page.dart';
 import 'package:netme/ui/player/player_settings.dart';
 import 'package:netme/ui/player/seek_bar.dart';
@@ -22,6 +24,9 @@ import 'package:netme/ui/player/subtitle_style.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
+
+import 'gestos.dart';
+import 'som.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -94,7 +99,7 @@ void main() {
     expect(seconds, greaterThan(5));
     expect(image, isNotNull);
 
-    // NETME_PART roda só um trecho: continuar, formatos, avulsas ou controles.
+    // NETME_PART roda só um trecho: continuar, som, formatos, avulsas ou controles.
     final part = Platform.environment['NETME_PART'];
     // ---- Continuar: segurar abre as opções ----
     if (part == null || part == 'continuar') {
@@ -134,6 +139,20 @@ void main() {
       expect(lib.titles.where((w) => w.completed).length, 1);
       binding.shouldPropagateDevicePointerEvents = false;
       await wait(4500);
+      if (part != null) return;
+    }
+    // ---- Efeitos da barra, com vídeos que só existem na pasta build ----
+    final effects = p.absolute('build/som');
+    if ((part == null || part == 'som') && Directory(effects).existsSync()) {
+      await checkEffects(tester, effects,
+          state: state,
+          open: open,
+          wait: wait,
+          shot: shot,
+          close: () async {
+            await key(LogicalKeyboardKey.escape);
+            await until(() => find.byType(PlayerPage).evaluate().isEmpty, 'Esc fecha');
+          });
       if (part != null) return;
     }
     // ---- Formatos ----
@@ -260,12 +279,49 @@ void main() {
     await tap(find.byTooltip('Mais opções'));
     await wait(300);
     await shot('menu');
+    await tap(find.text('Efeito da barra'));
+    await wait(300);
+    await tap(find.text('Onda'));
+    await wait(300);
+    expect(tester.widget<SeekBar>(find.byType(SeekBar)).prefs.bar, BarEffect.onda);
+    await shot('efeitos');
+    await tap(find.byTooltip('Voltar').last);
+    await wait(300);
     await tap(find.text('Atalhos do teclado'));
     await wait(300);
     await shot('atalhos');
     await key(LogicalKeyboardKey.escape);
     await key(LogicalKeyboardKey.escape);
     expect(find.byType(PlayerPage), findsOneWidget);
+    await mouse.moveTo(middle + const Offset(20, 0));
+    await wait(300);
+    await shot('onda');
+
+    // ---- Quadro debaixo do mouse ----
+    final track = tester.getRect(find.byType(GlowBar));
+    final playedAt = state().player.state.position;
+    for (final x in [.2, .5, .8]) {
+      await mouse.moveTo(Offset(track.left + track.width * x, track.center.dy));
+      final clock = Stopwatch()..start();
+      await wait(60);
+      await until(() => tester.widget<FrameCard>(find.byType(FrameCard)).peek.ready.value, 'quadro');
+      debugPrint('QUADRO em ${clock.elapsedMilliseconds} ms');
+      await wait(700);
+      await shot('quadro-${(x * 10).round()}');
+    }
+    expect((state().player.state.position - playedAt).inSeconds, lessThan(8), reason: 'o vídeo não pula');
+    await mouse.moveTo(middle);
+    await wait(200);
+    expect(find.byType(FrameCard), findsNothing);
+
+    // ---- Segurar, repetição e preenchimento ----
+    await checkHold(tester, state: state, wait: wait, shot: shot);
+    var shake = 0.0;
+    await checkButtons(tester, state: state, wait: wait, shot: shot, controls: () async {
+      await mouse.moveTo(middle + Offset(shake += 3, 0));
+      await wait(150);
+    });
+    await state().seek(const Duration(seconds: 15));
 
     // ---- Captura ----
     final pictures = Directory(p.join(

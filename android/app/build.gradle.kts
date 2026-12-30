@@ -38,6 +38,13 @@ android {
         packaging.jniLibs.excludes += (abis.values + "x86" - targets.toSet()).map { "lib/$it/**" }
     }
 
+    // O Play Protect bloqueia, sem opção de continuar, o APK aberto no próprio aparelho que
+    // declara acesso a notificações, e a detecção precisa dele. Por isso ela só entra com
+    // `flutter build apk -P deteccao=true`, para instalar pelo cabo.
+    if (project.findProperty("deteccao") == "true") {
+        sourceSets.getByName("release").manifest.srcFile("src/deteccao/AndroidManifest.xml")
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

@@ -479,10 +479,11 @@ void main() {
   });
 
   test('guarda os ajustes do reprodutor', () async {
-    await const PlayerPrefs(size: 1.5, color: 0xFFFFEB3B, decoder: Decoder.sw, fit: VideoFit.esticar)
+    await const PlayerPrefs(size: 1.5, color: 0xFFFFEB3B, decoder: Decoder.sw, fit: VideoFit.esticar, repeat: Repeat.este, hold: 1.5)
         .save(lib.store);
     final x = PlayerPrefs.load(lib.store);
     expect((x.size, x.color, x.decoder, x.fit, x.step),
         (1.5, 0xFFFFEB3B, Decoder.sw, VideoFit.esticar, 10));
+    expect((x.repeat, x.hold, const PlayerPrefs().hold), (Repeat.este, 1.5, 2));
   });
 }
