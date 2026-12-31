@@ -19,6 +19,7 @@ import 'package:netme/main.dart' as app;
 import 'package:netme/ui/detail.dart';
 import 'package:netme/ui/profiles.dart';
 import 'package:netme/ui/recap.dart';
+import 'package:netme/ui/recap_card.dart';
 import 'package:netme/ui/seasons.dart';
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
@@ -227,6 +228,9 @@ void main() {
     await top();
     await tab('Minha Lista');
     await shot('06-quero-ver');
+    expect(find.text('Novidades'), findsNothing, reason: 'só com a chave do catálogo');
+    await lib.store.setLocal('catalogKey', 'chave-de-teste');
+    await wait();
     await tab('Novidades');
     expect(find.text('Entrou: Netflix'), findsOneWidget);
     await shot('07-novidades');
@@ -235,6 +239,17 @@ void main() {
     await tester.tap(find.text('Ano'));
     await wait();
     await shot('09-relatorio-ano');
+    final report = tester
+        .state<ScrollableState>(find
+            .ancestor(of: find.byType(RecapCard), matching: find.byType(Scrollable))
+            .first)
+        .position;
+    for (var k = 0; k < 20 && find.byType(RecapModels).evaluate().isEmpty; k++) {
+      report.jumpTo(report.pixels + 300);
+      await wait(100);
+    }
+    await tester.ensureVisible(find.byType(RecapModels));
+    await shot('09-modelos');
     await tester.tap(find.text('Concluídos'));
     await until(find.text('Vistos há pouco'));
     await shot('09-concluidos');
@@ -242,6 +257,7 @@ void main() {
     await top();
     await tester.tap(find.text('Selo'));
     await until(find.text('Excelente'));
+    await wait(600); // o menu termina de abrir
     await shot('09-concluidos-selo');
     await tester.tap(find.text('Excelente').last);
     await until(find.text('1 título concluído'));
@@ -259,6 +275,16 @@ void main() {
       await shot('10-$name');
       await back();
     }
+    await tester.tap(find.text('Preferências'));
+    await wait();
+    await tester.tap(find.text('Idioma'));
+    await until(find.text('English'));
+    await shot('10-idioma');
+    await tester.tap(find.text('English'));
+    await until(find.text('Language'));
+    await tester.tap(find.text('Português'));
+    await until(find.text('Idioma'));
+    await back();
     await tab('Início');
     await top();
     await tester.tap(find.textContaining('sessões detectadas'));
@@ -273,10 +299,13 @@ void main() {
     for (final style in quick ? const <RecapStyle>[] : RecapStyle.values) {
       nav.push(MaterialPageRoute<void>(builder: (_) => RecapPage(now.year, style: style)));
       await wait();
-      for (var i = 0; i < 8; i++) {
-        if (const [1, 2, 3, 4].contains(i)) await shot('20-${style.name}-$i');
+      for (var i = 0; i < 24 && find.byType(RecapPage).evaluate().isNotEmpty; i++) {
+        if (const [0, 2, 4].contains(i)) {
+          await wait(i == 0 && style == RecapStyle.tv ? 4500 : 1800);
+          await shot('20-${style.name}-$i');
+        }
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-        await wait(500);
+        await wait(300);
       }
       expect(find.byType(RecapPage), findsNothing, reason: 'termina na última tela');
     }
@@ -385,6 +414,15 @@ void main() {
     await shot('15-detalhe-pelo-cadeado');
     await back();
     await tab('Relatórios');
+    // Na tela do celular, a lista começa abaixo do que aparece.
+    final list = tester
+        .state<ScrollableState>(
+            find.ancestor(of: find.text('Mês'), matching: find.byType(Scrollable)).first)
+        .position;
+    for (var k = 0; k < 20 && find.text('O Farol de Vidro').evaluate().isEmpty; k++) {
+      list.jumpTo(list.pixels + 200);
+      await wait(100);
+    }
     expect(find.text('O Farol de Vidro'), findsWidgets);
     await tab('Ajustes');
     await tester.tap(find.text('Preferências'));

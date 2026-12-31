@@ -1,0 +1,10 @@
+Tradutor do inglês para o português, do Firefox Translations (Mozilla).
+Licença: Mozilla Public License 2.0, https://www.mozilla.org/MPL/2.0/
+Origem: https://github.com/mozilla/translations
+Modelo: en-pt, base-memory, retrain_hr_fix_names (Vnb0RUXTTd67hR-oLHM3eg), sem alterações.
+
+enpt.model  model.enpt.intgemm.alphas.bin.gz
+enpt.vocab  vocab.enpt.spm.gz
+
+English to Portuguese translation model from Firefox Translations (Mozilla), unmodified,
+under the Mozilla Public License 2.0.

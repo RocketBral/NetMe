@@ -22,6 +22,7 @@ import '../../core/player_prefs.dart';
 import '../../core/store.dart';
 import '../../core/subtitles.dart';
 import '../../core/tmdb.dart';
+import '../../core/translator.dart';
 import '../../core/videos.dart';
 import '../../core/video_name.dart';
 import '../common.dart';
@@ -32,6 +33,7 @@ import 'panels.dart';
 import 'seek_bar.dart';
 import 'sound_reader.dart';
 import 'subtitle_style.dart';
+import 'translated.dart';
 
 /// Abre o vídeo com os outros da mesma pasta na sequência.
 Future<void> playVideo(BuildContext context, VideoFile file, {bool fromStart = false}) {
@@ -80,6 +82,9 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   bool _fontsReady = false;
   String? error;
   List<MediaTrack> tracks = const [];
+  Future<void>? _opening;
+  @visibleForTesting
+  Translator? translator;
   double subtitleDelay = 0;
   double subtitleSpeed = 1;
   double speed = 1;
@@ -195,6 +200,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _host.close();
     _sound?.close();
     _peek?.close();
+    translator?.close();
     _keys.dispose();
     if (_full) windowManager.setFullScreen(false);
     SystemChrome.setPreferredOrientations(const []);
@@ -416,6 +422,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   /// Texto é desenhado pelo app. Imagem e estilo original, pelo motor.
   Future<void> _applyDrawing(MediaTrack? t) async {
+    if (_translates(t)) unawaited(_openTranslator());
     final own = _engineDraws(t);
     if (own && t!.isStyled && !_fontsReady) {
       await _host.fonts(_fonts!);
@@ -427,7 +434,26 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     await mpv.setProperty('sub-visibility', own ? 'yes' : 'no');
   }
 
-  bool _engineDraws(MediaTrack? t) => t != null && (t.isImage || (t.isStyled && prefs.original));
+  bool _engineDraws(MediaTrack? t) =>
+      t != null && (t.isImage || (t.isStyled && prefs.original && !_translates(t)));
+
+  bool _translates(MediaTrack? t) =>
+      prefs.translate && Lang.now == Lang.pt && (t?.maybeEnglish ?? false);
+
+  /// O modelo só vai para a memória quando alguém pede uma tradução.
+  Future<void> _openTranslator() => _opening ??= () async {
+        try {
+          final t = await Translator.start();
+          if (!mounted) return t.close();
+          setState(() => translator = t);
+        } catch (e) {
+          debugPrint('Tradutor: $e');
+          _opening = null;
+          if (!mounted) return;
+          _say(Icons.error_outline, tr('Não deu para abrir o tradutor.'));
+          await setPrefs(prefs.copyWith(translate: false));
+        }
+      }();
 
   Future<void> chooseSubtitle(MediaTrack? t) async {
     await _useSubtitle(t);
@@ -479,7 +505,10 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     setState(() => prefs = v);
     if (v.decoder != was.decoder) await mpv.setProperty('hwdec', v.decoder.mpv);
     if (ready && v.bar != was.bar) _listen(player.state.position);
-    if (v.original != was.original) await _applyDrawing(_selected('sub'));
+    if (v.original != was.original || v.translate != was.translate) {
+      await _applyDrawing(_selected('sub'));
+      unawaited(_refreshPaused());
+    }
     await v.save(_store);
   }
 
@@ -1132,7 +1161,10 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Widget _card(BoxConstraints box, _Panel panel) {
     final low = panel == _Panel.fit;
     final width = switch (panel) {
-      _Panel.tracks || _Panel.browser => 640.0,
+      _Panel.browser => 640.0,
+      _Panel.tracks => TracksPanel.hasChoice(tracks) ? 640.0 : 400.0,
+      // Celular deitado: as cores vão para o lado da lista.
+      _Panel.bar when box.maxHeight < 500 => 620.0,
       _Panel.work => 480.0,
       _ => 360.0,
     };
@@ -1188,14 +1220,17 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           stream: player.stream.subtitle,
           initialData: player.state.subtitle,
           builder: (_, s) {
-            var text = on ? (s.data ?? const ['']).first.trim() : '';
-            if (text.isEmpty && styling && _sample) text = _sampleText;
-            return text.isEmpty
+            final text = on ? (s.data ?? const ['']).first.trim() : '';
+            Widget show(String text) => text.isEmpty
                 ? const SizedBox()
                 : Center(
                     heightFactor: 1,
                     child: SubtitleText(text, prefs,
                         scale: (box.biggest.shortestSide / 400).clamp(1, 1.7)));
+            if (text.isEmpty && styling && _sample) return show(_sampleText);
+            return _translates(_selected('sub')) && translator != null
+                ? Translated(text, translator!, show)
+                : show(text);
           },
         ),
       ),
@@ -1341,13 +1376,22 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   /// Com [onlyBar], só a barra de tempo fica à vista, para não cobrir a imagem.
   Widget _controlsView(BoxConstraints box, {bool onlyBar = false}) {
     final text = Theme.of(context).textTheme;
-    Widget button(IconData icon, String tip, VoidCallback? tap, {double size = 26}) => IconButton(
-        tooltip: tip,
-        iconSize: size,
-        color: Colors.white,
-        disabledColor: Colors.white30,
-        icon: Icon(icon),
-        onPressed: tap);
+    final turns = !_desktop && MediaQuery.sizeOf(context).shortestSide < 600;
+    // Em pé, no celular, os oito botões de baixo dividem a largura.
+    final safe = MediaQuery.paddingOf(context);
+    final cell = _desktop ? 48.0 : min(48.0, (box.maxWidth - safe.horizontal - 16) / 8);
+    Widget button(IconData icon, String tip, VoidCallback? tap, {double size = 26, double? wide}) {
+      final b = IconButton(
+          tooltip: tip,
+          iconSize: size,
+          padding: EdgeInsets.all(wide == null ? 8 : 4),
+          color: Colors.white,
+          disabledColor: Colors.white30,
+          icon: Icon(icon),
+          onPressed: tap);
+      return wide == null ? b : SizedBox(width: wide, child: b);
+    }
+
     // Some sem mudar de lugar: a barra pode estar debaixo do dedo.
     Widget rest(Widget child) => Visibility(
         visible: !onlyBar,
@@ -1396,7 +1440,10 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               if (ready) ...[
                 if (_videos.canIdentify)
                   button(Icons.album_outlined, tr('Obra'), () => _show(_Panel.work)),
-                button(Icons.subtitles_outlined, tr('Áudio e legenda'), () => _show(_Panel.tracks)),
+                button(
+                    Icons.subtitles_outlined,
+                    TracksPanel.hasChoice(tracks) ? tr('Áudio e legenda') : tr('Legenda'),
+                    () => _show(_Panel.tracks)),
                 button(Icons.more_vert, tr('Mais opções'), () => _show(_Panel.menu)),
               ],
             ]),
@@ -1447,27 +1494,29 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   Expanded(
                     child: Row(children: [
                       button(Icons.skip_previous, tr('Vídeo anterior'),
-                          _index > 0 ? () => _open(_index - 1) : null, size: 30),
+                          _index > 0 ? () => _open(_index - 1) : null, size: 30, wide: cell),
                       if (_desktop) ..._volumeControls(button, box.maxWidth),
                     ]),
                   ),
                   button(Icons.photo_camera_outlined, tr('Capturar imagem'), () {
                     screenshot();
                     _autoHide();
-                  }),
+                  }, wide: cell),
                   if (speed == 1)
-                    button(Icons.speed, tr('Velocidade'), () => _show(_Panel.speed))
+                    button(Icons.speed, tr('Velocidade'), () => _show(_Panel.speed), wide: cell)
                   else
                     Tooltip(
                       message: tr('Velocidade'),
                       child: TextButton(
                           style: TextButton.styleFrom(
-                              minimumSize: const Size(48, 48), padding: EdgeInsets.zero),
+                              minimumSize: Size(cell, 48), padding: EdgeInsets.zero),
                           onPressed: () => _show(_Panel.speed),
                           child: Text(speedLabel(speed),
                               style: const TextStyle(fontWeight: FontWeight.w700))),
                     ),
-                  button(_repeatIcon(prefs.repeat), tr('Repetição'), _cycleRepeat),
+                  // Nos tablets o Android novo ignora o pedido de girar.
+                  if (turns) button(Icons.screen_rotation, tr('Girar a tela'), _rotate, wide: cell),
+                  button(_repeatIcon(prefs.repeat), tr('Repetição'), _cycleRepeat, wide: cell),
                   if (!_desktop)
                     button(Icons.lock_outline, tr('Travar a tela'), () {
                       setState(() {
@@ -1476,19 +1525,23 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       });
                       _say(Icons.lock_outline,
                           tr('Tela travada. Toque para ver o botão de destravar.'));
-                    }),
+                    }, wide: cell),
                   Tooltip(
                     message: tr('Preenchimento'),
                     // Segurar é do menu, não da dica.
                     triggerMode: TooltipTriggerMode.manual,
                     child: GestureDetector(
                       onSecondaryTap: () => _show(_Panel.fit),
-                      child: IconButton(
-                          iconSize: 26,
-                          color: Colors.white,
-                          icon: const Icon(Icons.aspect_ratio),
-                          onPressed: _cycleFit,
-                          onLongPress: () => _show(_Panel.fit)),
+                      child: SizedBox(
+                        width: cell,
+                        child: IconButton(
+                            iconSize: 26,
+                            padding: const EdgeInsets.all(4),
+                            color: Colors.white,
+                            icon: const Icon(Icons.aspect_ratio),
+                            onPressed: _cycleFit,
+                            onLongPress: () => _show(_Panel.fit)),
+                      ),
                     ),
                   ),
                   Expanded(
@@ -1498,7 +1551,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                             _full ? tr('Sair da tela cheia') : tr('Tela cheia'),
                             () => _fullScreen(!_full), size: 30),
                       button(Icons.skip_next, tr('Próximo vídeo'),
-                          _following == null ? null : () => _open(_following!), size: 30),
+                          _following == null ? null : () => _open(_following!), size: 30, wide: cell),
                     ]),
                   ),
                 ])),
@@ -1547,6 +1600,13 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     ];
   }
 
+  /// Como no arquivo: 1920x1080p.
+  String? get _resolution {
+    final s = player.state;
+    final w = s.videoParams.w ?? s.width ?? 0, h = s.videoParams.h ?? s.height ?? 0;
+    return w > 0 && h > 0 ? '${w}x${h}p' : null;
+  }
+
   Widget _panelView(_Panel panel) {
     void close() => _show(null);
     void back() => _show(_before(panel));
@@ -1556,7 +1616,9 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           onAudio: chooseAudio,
           onSubtitle: chooseSubtitle,
           onBrowse: _browseSubtitle,
-          onClose: close),
+          onClose: close,
+          translated: prefs.translate,
+          onTranslate: Lang.now == Lang.pt ? (v) => setPrefs(prefs.copyWith(translate: v)) : null),
       _Panel.browser => PanelFrame(p.basename(_folder), [
           SubtitleBrowser(_folder, (d) => setState(() => _folder = d), (f) async {
             _show(_Panel.tracks);
@@ -1585,13 +1647,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           (Icons.update, tr('Avanço'), StepPanel.label(prefs), () => _show(_Panel.step)),
           (Icons.auto_awesome, tr('Efeito da barra'), prefs.bar.label, () => _show(_Panel.bar)),
           (Icons.memory, tr('Decodificador'), prefs.decoder.short, () => _show(_Panel.decoder)),
-          (Icons.info_outline, tr('Sobre a mídia'), null, () => _show(_Panel.about)),
-          // Nos tablets o Android novo ignora o pedido de girar.
-          if (!_desktop && MediaQuery.sizeOf(context).shortestSide < 600)
-            (Icons.screen_rotation, tr('Girar a tela'), null, () {
-              _show(null);
-              _rotate();
-            }),
+          (Icons.info_outline, tr('Sobre a mídia'), _resolution, () => _show(_Panel.about)),
           if (_desktop)
             (Icons.keyboard_outlined, tr('Atalhos do teclado'), null, () => _show(_Panel.keys)),
         ]),
@@ -1623,6 +1679,7 @@ class PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           ),
         ], onClose: close, onBack: back),
       _Panel.bar => PanelFrame(tr('Efeito da barra'), [BarPanel(prefs, setPrefs)],
+          aside: BarColorPanel(prefs, setPrefs),
           onClose: close, onBack: back),
       _Panel.decoder => PanelFrame(tr('Decodificador'), [
           ChoicePanel([for (final d in Decoder.values) (d, d.label, d.about)], prefs.decoder,

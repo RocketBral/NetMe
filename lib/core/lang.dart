@@ -55,6 +55,7 @@ DateFormat _format(String pt, String en) =>
 DateFormat get dateFormat => _format("d 'de' MMM 'de' y", 'MMM d, y');
 DateFormat get dateTimeFormat => _format('d MMM y, HH:mm', 'MMM d, y, HH:mm');
 DateFormat get dayFormat => _format("d 'de' MMM", 'MMM d');
+DateFormat get fullDay => _format("d 'de' MMMM", 'MMMM d');
 DateFormat get shortDay => _format('d MMM', 'MMM d');
 DateFormat get shortDate => _format('d MMM y', 'MMM d, y');
 DateFormat get monthFormat => _format("MMMM 'de' y", 'MMMM y');

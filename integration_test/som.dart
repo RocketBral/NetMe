@@ -118,6 +118,14 @@ Future<void> checkEffects(
     await bar();
     expect(state().sound, isNull);
     await shot('som-${e.name}');
+    if (e == BarEffect.pulso) {
+      // Várias passagens: com batidas, sem batidas e a volta ao começo.
+      for (var i = 1; i < 5; i++) {
+        await wait(700);
+        await bar();
+        await shot('som-pulso$i');
+      }
+    }
   }
   await s.setPrefs(s.prefs.copyWith(bar: BarEffect.sabre, barColor: 0xFFFF1A24));
   await close();

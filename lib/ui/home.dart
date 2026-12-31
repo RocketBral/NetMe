@@ -18,6 +18,7 @@ import 'finished.dart';
 import 'inbox.dart';
 import 'player/player_page.dart';
 import 'profiles.dart';
+import 'recap_card.dart';
 import 'search.dart';
 import 'segments.dart';
 
@@ -34,12 +35,17 @@ enum Sort {
 class _TopBar extends StatelessWidget {
   const _TopBar();
   @override
-  Widget build(BuildContext context) => const Padding(
-        padding: EdgeInsets.only(right: 8),
-        child: Row(children: [
-          Expanded(child: SearchLauncher()),
-          Padding(padding: EdgeInsets.only(top: 10), child: ProfileButton()),
-        ]),
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
+          child: Row(children: [
+            // Do tamanho do perfil, para a busca ficar bem no meio.
+            if (box.maxWidth > barWidth) const SizedBox(width: 52),
+            const Expanded(child: SearchLauncher()),
+            const SizedBox(width: 4),
+            const ProfileButton(),
+          ]),
+        ),
       );
 }
 
@@ -55,19 +61,13 @@ class CategoryBar extends StatelessWidget {
       works.any((w) => w.category == c) ? c : null;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Segments<Category?>([
-              Segment(null, tr('Tudo')),
-              for (final c in Category.values)
-                if (works.any((w) => w.category == c)) Segment(c, c.plural),
-            ], selected, onSelected),
-          ),
-        ),
+  Widget build(BuildContext context) => Middle(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Segments<Category?>.line([
+          Segment(null, tr('Tudo')),
+          for (final c in Category.values)
+            if (works.any((w) => w.category == c)) Segment(c, c.plural),
+        ], selected, onSelected),
       );
 }
 
@@ -119,7 +119,7 @@ class _LiveCardState extends State<LiveCard> with WidgetsBindingObserver {
     final lib = context.watch<Library>();
     return Column(children: [
       for (final l in _live)
-        Padding(
+        Middle(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Card(
             clipBehavior: Clip.antiAlias,
@@ -180,10 +180,12 @@ class _HomePageState extends State<HomePage> {
       if (all.isNotEmpty)
         SliverToBoxAdapter(
             child: CategoryBar(all, category, (c) => setState(() => _category = c))),
+      const SliverToBoxAdapter(
+          child: Middle(padding: EdgeInsets.symmetric(horizontal: 16), child: RecapCard())),
       const SliverToBoxAdapter(child: LiveCard()),
       if (pending > 0)
         SliverToBoxAdapter(
-          child: Padding(
+          child: Middle(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Card(
               child: ListTile(

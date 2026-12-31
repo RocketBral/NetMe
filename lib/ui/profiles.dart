@@ -405,7 +405,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                     border: const OutlineInputBorder(),
                     focusedBorder: focusedBorder(context))),
             const SizedBox(height: 8),
-            Wrap(spacing: 10, runSpacing: 10, children: [
+            Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
               for (var i = 0; i < avatars.length; i++)
                 Semantics(
                   button: true,
@@ -428,7 +428,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 ),
             ]),
             SectionTitle(tr('Cor')),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
               for (final (name, color) in avatarColors)
                 Semantics(
                   button: true,
@@ -462,11 +462,6 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                   ),
                 ),
             ]),
-            const SizedBox(height: 18),
-            Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton(
-                    onPressed: _save, child: Text(p == null ? tr('Criar perfil') : tr('Salvar')))),
             if (p != null) ...[
               SectionTitle(tr('Bloqueio')),
               Card(
@@ -487,16 +482,21 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                         onTap: () => lib.locks.remove(p.id)),
                 ]),
               ),
-              if (p.id != Profile.main) ...[
-                const SizedBox(height: 24),
-                Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                        icon: const Icon(Icons.delete_outline),
-                        label: Text(tr('Excluir perfil')),
-                        onPressed: () => _delete(p))),
-              ],
             ],
+            const SizedBox(height: 24),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              if (p != null && p.id != Profile.main)
+                Flexible(
+                  child: TextButton.icon(
+                      icon: const Icon(Icons.delete_outline),
+                      label: Text(tr('Excluir perfil')),
+                      onPressed: () => _delete(p)),
+                )
+              else
+                const SizedBox(),
+              FilledButton(
+                  onPressed: _save, child: Text(p == null ? tr('Criar perfil') : tr('Salvar'))),
+            ]),
           ]),
         ),
       ),

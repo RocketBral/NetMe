@@ -17,11 +17,39 @@ class Segment<T> {
   final double? shortWidth;
 }
 
+/// Largura das buscas e dos seletores, que ficam no meio nas telas grandes.
+const barWidth = 640.0;
+
+/// Ocupa a largura toda no celular e fica no meio nas telas grandes.
+class Middle extends StatelessWidget {
+  const Middle({super.key, required this.child, this.padding = EdgeInsets.zero});
+  final EdgeInsets padding;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: padding,
+        child: Align(
+          heightFactor: 1,
+          child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: barWidth), child: child),
+        ),
+      );
+}
+
 /// Opções lado a lado em uma faixa, com a escolhida em destaque.
-/// Quando não cabem todas, rola e ganha setas nas pontas.
+/// Quando não cabem todas, rola e ganha setas nas pontas, menos na linha,
+/// que usa a largura inteira.
 class Segments<T> extends StatefulWidget {
   const Segments(this.items, this.selected, this.onSelected,
-      {super.key, this.before, this.after});
+      {super.key, this.before, this.after})
+      : line = false;
+
+  /// Só os nomes sobre uma linha, com um traço embaixo do escolhido.
+  const Segments.line(this.items, this.selected, this.onSelected, {super.key})
+      : line = true,
+        before = null,
+        after = null;
+  final bool line;
   final List<Segment<T>> items;
   final T selected;
   final ValueChanged<T> onSelected;
@@ -102,15 +130,24 @@ class _SegmentsState<T> extends State<Segments<T>> {
 
         final track = Container(
           height: _height(context),
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-              // Translúcida, para aparecer também sobre janelas.
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .1),
-              borderRadius: BorderRadius.circular(12)),
+          padding: widget.line ? EdgeInsets.zero : const EdgeInsets.all(4),
+          decoration: widget.line
+              ? BoxDecoration(
+                  border: Border(
+                      bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)))
+              : BoxDecoration(
+                  // Translúcida, para aparecer também sobre janelas.
+                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .1),
+                  borderRadius: BorderRadius.circular(12)),
           child: fits
               ? Row(children: [
                   for (final (i, s) in widget.items.indexed)
-                    Expanded(flex: width[i].round(), child: _segment(s, long)),
+                    Expanded(
+                        // Na linha, espaços iguais, se todos os nomes couberem neles.
+                        flex: widget.line && width.every((w) => w * width.length <= box.maxWidth)
+                            ? 1
+                            : width[i].round(),
+                        child: _segment(s, long)),
                 ])
               : SingleChildScrollView(
                   controller: _scroll,
@@ -121,7 +158,7 @@ class _SegmentsState<T> extends State<Segments<T>> {
                   ]),
                 ),
         );
-        if (fits) return track;
+        if (fits || widget.line) return track;
         return Row(children: [
           _arrow(Icons.chevron_left, widget.before ?? tr('Opções anteriores'), -1),
           Expanded(child: track),
@@ -147,6 +184,17 @@ class _SegmentsState<T> extends State<Segments<T>> {
     final t = Theme.of(context);
     final dark = t.brightness == Brightness.dark;
     final on = s.value == widget.selected;
+    final name = Text(long ? s.label : s.short ?? s.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+            fontSize: 14,
+            fontWeight: on
+                ? FontWeight.w800
+                : widget.line
+                    ? FontWeight.w600
+                    : FontWeight.w500,
+            color: on ? linkColor(t.brightness) : t.colorScheme.onSurfaceVariant));
     return Semantics(
       key: on ? _current : null,
       button: true,
@@ -155,22 +203,30 @@ class _SegmentsState<T> extends State<Segments<T>> {
       excludeSemantics: true,
       onTap: () => widget.onSelected(s.value),
       child: Material(
-        color: on
+        color: on && !widget.line
             ? (dark ? t.colorScheme.surfaceContainerHighest : Colors.white)
             : Colors.transparent,
-        elevation: on ? 1 : 0,
+        elevation: on && !widget.line ? 1 : 0,
         borderRadius: BorderRadius.circular(9),
         child: InkWell(
           borderRadius: BorderRadius.circular(9),
           onTap: () => widget.onSelected(s.value),
           child: Center(
-            child: Text(long ? s.label : s.short ?? s.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: on ? FontWeight.w800 : FontWeight.w500,
-                    color: on ? linkColor(t.brightness) : t.colorScheme.onSurfaceVariant)),
+            child: !widget.line
+                ? name
+                // O traço tem a largura do nome.
+                : IntrinsicWidth(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(child: Center(child: name)),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        height: 4,
+                        decoration: BoxDecoration(
+                            color: linkColor(t.brightness).withValues(alpha: on ? 1 : 0),
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(4))),
+                      ),
+                    ]),
+                  ),
           ),
         ),
       ),

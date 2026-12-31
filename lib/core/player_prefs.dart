@@ -50,6 +50,7 @@ enum Decoder {
 
 /// Aparência da barra de reprodução.
 enum BarEffect {
+  simples('Simples'),
   sabre('Sabre de luz'),
   laser('Laser'),
   onda('Onda'),
@@ -59,8 +60,7 @@ enum BarEffect {
   impacto('Impacto'),
   energia('Energia'),
   raio('Raio'),
-  arcoIris('Arco-íris'),
-  simples('Simples');
+  arcoIris('Arco-íris');
 
   const BarEffect(this._label);
   final String _label;
@@ -76,12 +76,13 @@ class PlayerPrefs {
     this.outline = true,
     this.bottom = .06,
     this.original = false,
+    this.translate = false,
     this.back = 10,
     this.step = 10,
     this.decoder = Decoder.auto,
     this.autoNext = true,
     this.fit = VideoFit.ajustar,
-    this.bar = BarEffect.sabre,
+    this.bar = BarEffect.simples,
     this.barColor = 0xFFFF1A24,
     this.remaining = false,
     this.repeat = Repeat.nao,
@@ -104,6 +105,9 @@ class PlayerPrefs {
 
   /// Mostra legendas ASS com as cores e posições do arquivo.
   final bool original;
+
+  /// Traduz para o português as legendas em inglês.
+  final bool translate;
 
   /// Segundos de cada volta e de cada avanço.
   final int back;
@@ -157,6 +161,7 @@ class PlayerPrefs {
           bool? outline,
           double? bottom,
           bool? original,
+          bool? translate,
           int? back,
           int? step,
           Decoder? decoder,
@@ -174,6 +179,7 @@ class PlayerPrefs {
         outline: outline ?? this.outline,
         bottom: bottom ?? this.bottom,
         original: original ?? this.original,
+        translate: translate ?? this.translate,
         back: back ?? this.back,
         step: step ?? this.step,
         decoder: decoder ?? this.decoder,
@@ -197,6 +203,7 @@ class PlayerPrefs {
       outline: j['outline'] as bool? ?? d.outline,
       bottom: number('bottom', d.bottom),
       original: j['original'] as bool? ?? d.original,
+      translate: j['translate'] as bool? ?? d.translate,
       // Antes, um valor só servia para os dois lados.
       back: j['back'] as int? ?? j['step'] as int? ?? d.back,
       step: j['step'] as int? ?? d.step,
@@ -220,6 +227,7 @@ class PlayerPrefs {
         'outline': outline,
         'bottom': bottom,
         'original': original,
+        'translate': translate,
         'back': back,
         'step': step,
         'decoder': decoder.name,

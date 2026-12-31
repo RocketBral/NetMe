@@ -103,6 +103,108 @@ void main() {
     expect((browse, audio?.id, sub?.id), (true, 2, 1));
   });
 
+  testWidgets('com um áudio só, ficam apenas as legendas', (tester) async {
+    for (final n in [0, 1, 2]) {
+      await pump(
+          tester,
+          TracksPanel([
+            for (var i = 1; i <= n; i++) MediaTrack(i, 'audio', language: 'por', codec: 'aac'),
+            const MediaTrack(1, 'sub', language: 'por', codec: 'subrip'),
+          ], onAudio: (_) {}, onSubtitle: (_) {}, onBrowse: () {}, onClose: () {}));
+      expect(find.text('Áudio'), n > 1 ? findsOneWidget : findsNothing, reason: '$n áudios');
+      expect(find.byType(ListTile), findsNWidgets(n > 1 ? 5 : 3));
+      expect(find.text('Legenda'), findsOneWidget);
+    }
+  });
+
+  testWidgets('o botão de traduzir fica ao lado da legenda ligada, se for em inglês', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    bool? asked;
+    Future<void> show(MediaTrack on, {bool translated = false, bool possible = true, int audios = 1}) =>
+        pump(
+            tester,
+            TracksPanel([
+              for (var i = 1; i <= audios; i++) MediaTrack(i, 'audio', language: 'eng', codec: 'aac'),
+              on,
+              const MediaTrack(9, 'sub', language: 'eng', codec: 'subrip'),
+            ],
+                onAudio: (_) {},
+                onSubtitle: (_) {},
+                onBrowse: () {},
+                onClose: () {},
+                translated: translated,
+                onTranslate: possible ? (v) => asked = v : null));
+    const eng = MediaTrack(1, 'sub', language: 'eng', codec: 'subrip', selected: true);
+    tester.view.physicalSize = const Size(400, 800);
+    await show(eng);
+    expect(find.byIcon(Icons.translate), findsOneWidget);
+    final button = tester.getCenter(find.text('Traduzir'));
+    final row = tester.getRect(find.byType(ListTile).at(2));
+    expect(row.contains(button), isTrue);
+    await tester.tap(find.text('Traduzir'));
+    expect(asked, isTrue);
+    await show(eng, translated: true);
+    await tester.tap(find.text('Traduzida'));
+    expect(asked, isFalse);
+
+    // Duas colunas em pé: só o ícone, sem espremer o nome.
+    tester.view.physicalSize = const Size(360, 740);
+    await show(eng, audios: 2);
+    expect(find.text('Traduzir'), findsNothing);
+    expect(find.byIcon(Icons.translate), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await show(eng, possible: false);
+    expect(find.byIcon(Icons.translate), findsNothing);
+    await show(const MediaTrack(1, 'sub', language: 'por', codec: 'subrip', selected: true));
+    expect(find.byIcon(Icons.translate), findsNothing);
+    await show(const MediaTrack(1, 'sub', language: 'eng', codec: 'hdmv_pgs_subtitle', selected: true));
+    expect(find.byIcon(Icons.translate), findsNothing);
+  });
+
+  testWidgets('as cores do efeito ficam à vista sem rolar, em pé e deitado', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final (size, wide) in const [
+      (Size(740, 360), 620.0),
+      (Size(360, 740), 360.0),
+      (Size(1280, 800), 360.0),
+    ]) {
+      tester.view.physicalSize = size;
+      var prefs = const PlayerPrefs();
+      await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topRight,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: wide, maxHeight: size.height * .65),
+              child: StatefulBuilder(
+                  builder: (_, set) => PanelFrame('Efeito da barra',
+                      [BarPanel(prefs, (v) => set(() => prefs = v))],
+                      aside: BarColorPanel(prefs, (v) => set(() => prefs = v)), onClose: () {})),
+            ),
+          ),
+        ),
+      ));
+      for (final (color, name) in PlayerPrefs.barColors) {
+        await tester.tap(find.bySemanticsLabel(name));
+        await tester.pump();
+        expect(prefs.barColor, color, reason: '$name em $size');
+      }
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(find.text('Arco-íris'), 100,
+          scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.text('Arco-íris'));
+      await tester.pump();
+      await tester.tap(find.text('Arco-íris'));
+      await tester.pump();
+      expect(find.text('O Arco-íris já usa todas as cores.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('a barra arrasta, toca e troca o tempo em todos os efeitos', (tester) async {
     for (final effect in BarEffect.values) {
       final moves = <Duration>[];

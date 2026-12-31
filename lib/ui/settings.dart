@@ -86,29 +86,36 @@ class PreferencesPage extends StatelessWidget {
     return _Page(tr('Preferências'), [
       SectionTitle(tr('Aparência')),
       Card(
+        clipBehavior: Clip.antiAlias,
         child: Column(children: [
           _Choice(
               tr('Tema'),
-              null,
               Segments([
                 Segment('system', tr('Sistema')),
                 Segment('light', tr('Claro')),
                 Segment('dark', tr('Escuro')),
               ], lib.store.local('theme') ?? 'system', (v) => lib.store.setLocal('theme', v))),
-          _Choice(
-              tr('Idioma'),
-              tr('Os nomes e as sinopses mudam aos poucos, conforme os dados são atualizados.'),
-              Segments<Lang?>([
-                Segment(null, tr('Sistema')),
-                for (final l in Lang.values) Segment(l, l.label),
-              ], Lang.values.asNameMap()[lib.store.local('lang')], (v) => setLanguage(lib, v))),
-          _Choice(
-              tr('Tela inicial'),
-              tr('A aba que aparece ao entrar neste perfil.'),
-              Segments([
-                for (final t in HomeTab.shown) Segment(t, t.label),
-              ], HomeTab.of(lib), (t) => lib.store.setLocal('startTab:${p.id}', t.name))),
+          _Menu(
+              title: () => tr('Tela inicial'),
+              about: () => tr('A aba que aparece ao entrar neste perfil.'),
+              options: () => [for (final t in HomeTab.shown(lib)) (t, t.label)],
+              selected: () => HomeTab.of(lib),
+              onSelected: (t) => lib.store.setLocal('startTab:${p.id}', t.name)),
         ]),
+      ),
+      const SizedBox(height: 12),
+      Card(
+        clipBehavior: Clip.antiAlias,
+        child: _Menu<Lang?>(
+            title: () => tr('Idioma'),
+            about: () =>
+                tr('Os nomes e as sinopses mudam aos poucos, conforme os dados são atualizados.'),
+            options: () => [
+                  (null, tr('Sistema')),
+                  for (final l in Lang.values) (l, l.label),
+                ],
+            selected: () => Lang.values.asNameMap()[lib.store.local('lang')],
+            onSelected: (v) => setLanguage(lib, v)),
       ),
       SectionTitle(tr('Perfil e privacidade')),
       Card(
@@ -140,15 +147,62 @@ class PreferencesPage extends StatelessWidget {
   }
 }
 
+/// Mostra só a opção escolhida; tocar abre a página com todas.
+/// Os textos vêm de funções porque a página fica aberta enquanto o idioma troca.
+class _Menu<T> extends StatelessWidget {
+  const _Menu({
+    required this.title,
+    required this.about,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+  });
+  final String Function() title;
+  final String Function() about;
+  final List<(T, String)> Function() options;
+  final T Function() selected;
+  final Future<void> Function(T) onSelected;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+      title: Text(title()),
+      subtitle: Text(options().firstWhere((o) => o.$1 == selected()).$2),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: _page)));
+
+  Widget _page(BuildContext context) => Builder(builder: (context) {
+        context.watch<Library>();
+        final now = selected();
+        return _Page(title(), [
+          Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+              child: Text(about(),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (final (v, label) in options())
+                ListTile(
+                  title: Text(label),
+                  selected: v == now,
+                  selectedColor: linkColor(Theme.of(context).brightness),
+                  trailing: v == now ? const Icon(Icons.check) : null,
+                  onTap: () => onSelected(v),
+                ),
+            ]),
+          ),
+        ]);
+      });
+}
+
 /// O nome do ajuste e, embaixo, as opções lado a lado.
 class _Choice extends StatelessWidget {
-  const _Choice(this.title, this.about, this.options);
+  const _Choice(this.title, this.options);
   final String title;
-  final String? about;
   final Widget options;
   @override
   Widget build(BuildContext context) => Column(children: [
-        ListTile(title: Text(title), subtitle: about == null ? null : Text(about!)),
+        ListTile(title: Text(title)),
         Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: options),
       ]);
 }
@@ -175,7 +229,7 @@ class KeysPage extends StatelessWidget {
         _KeyField(
           store: 'catalogKey',
           label: tr('Chave do Streaming Availability (opcional)'),
-          help: tr('Mostra o que entra e sai dos streamings. Gratuita até 1.000 consultas por mês.'),
+          help: tr('Mostra a aba Novidades, com o que entra e sai dos streamings. Gratuita até 1.000 consultas por mês.'),
           url: 'https://www.movieofthenight.com/about/api',
         ),
       ]);

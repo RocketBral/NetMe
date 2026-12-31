@@ -23,6 +23,13 @@ class Period {
   bool contains(DateTime d) => !d.isBefore(start) && d.isBefore(end);
 }
 
+/// O ano da retrospectiva em destaque, de 15 de dezembro a 5 de janeiro.
+int? recapYear(DateTime d) => switch ((d.month, d.day)) {
+      (12, >= 15) => d.year,
+      (1, <= 5) => d.year - 1,
+      _ => null,
+    };
+
 class TitleStat {
   TitleStat(this.title);
   final Work title;

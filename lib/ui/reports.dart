@@ -13,7 +13,7 @@ import 'common.dart';
 import 'segments.dart';
 import 'detail.dart';
 import 'finished.dart';
-import 'recap.dart';
+import 'recap_card.dart';
 
 class ReportsPage extends StatefulWidget {
   const ReportsPage({super.key});
@@ -44,17 +44,12 @@ class _ReportsPageState extends State<ReportsPage> with BackStep {
 
   @override
   Widget build(BuildContext context) => Column(children: [
-        Padding(
+        Middle(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Align(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 828),
-              child: Segments([
-                Segment(false, tr('Relatório')),
-                Segment(true, tr('Concluídos')),
-              ], _finished, (v) => setState(() => _finished = v)),
-            ),
-          ),
+          child: Segments([
+            Segment(false, tr('Relatório')),
+            Segment(true, tr('Concluídos')),
+          ], _finished, (v) => setState(() => _finished = v)),
         ),
         Expanded(child: _finished ? const FinishedView() : _report(context)),
       ]);
@@ -67,22 +62,27 @@ class _ReportsPageState extends State<ReportsPage> with BackStep {
     final years = {
       for (final t in lib.titles)
         for (final w in t.watches) ?w.at?.year,
-    }.where((y) => y < now.year || now.month == 12).toList()
+    }.toList()
       ..sort((a, b) => b.compareTo(a));
+    // A do ano que está em destaque fica no cartão de cima.
+    final closed = years.where((y) => y < now.year && y != recapYear(now)).toList();
     final t = Theme.of(context);
 
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 860),
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 36), children: [
-          Segments([
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 36), children: [
+          Middle(
+              child: Segments.line([
             Segment(PeriodKind.semana, tr('Semana')),
             Segment(PeriodKind.mes, tr('Mês')),
             Segment(PeriodKind.ano, tr('Ano')),
           ], _period.kind, (v) => setState(() => _period =
-              Period.of(v, _period.contains(now) ? now : _period.start))),
+              Period.of(v, _period.contains(now) ? now : _period.start)))),
+          const Middle(child: RecapCard()),
           const SizedBox(height: 8),
-          Row(children: [
+          Middle(
+              child: Row(children: [
             IconButton(
                 tooltip: tr('Período anterior'),
                 icon: const Icon(Icons.chevron_left),
@@ -95,7 +95,7 @@ class _ReportsPageState extends State<ReportsPage> with BackStep {
                 onPressed: _period.contains(now)
                     ? null
                     : () => setState(() => _period = _period.following)),
-          ]),
+          ])),
           if (s.isEmpty)
             EmptyState(Icons.insights_outlined, tr('Nada registrado neste período'),
                 tr('Marque um filme ou episódio com data para ver seus números aqui.'))
@@ -150,20 +150,20 @@ class _ReportsPageState extends State<ReportsPage> with BackStep {
             ],
           ],
           if (years.isNotEmpty) ...[
-            SectionTitle(tr('Retrospectivas')),
-            for (final y in years)
+            SectionTitle(tr('Modelos de retrospectiva')),
+            RecapModels(years.first),
+          ],
+          if (closed.isNotEmpty) ...[
+            SectionTitle(tr('Anos anteriores')),
+            for (final y in closed)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Card(
                   child: ListTile(
                     leading: const Icon(Icons.auto_awesome),
-                    title: Text(tr('Seu {0}', [y])),
-                    subtitle: Text(tr('Estilo: {0}', [RecapStyle.of(y).label])),
+                    title: Text(tr('{0} Recap', [y])),
                     trailing: const Icon(Icons.play_arrow),
-                    onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                            fullscreenDialog: true, builder: (_) => RecapPage(y))),
+                    onTap: () => openRecap(context, y),
                   ),
                 ),
               ),

@@ -129,6 +129,12 @@ class MediaTrack {
   bool get isImage => _imageCodecs.contains(codec);
   bool get isStyled => codec == 'ass' || codec == 'ssa';
 
+  /// Dá para passar pelo tradutor. Sem idioma marcado, quem assiste decide.
+  bool get maybeEnglish =>
+      type == 'sub' &&
+      !isImage &&
+      const {null, 'eng'}.contains(language ?? (external == null ? languageCode(title) : null));
+
   factory MediaTrack.fromJson(Map j) => MediaTrack(j['id'] as int, j['type'] as String,
       language: languageCode(j['lang'] as String?),
       title: j['title'] as String?,

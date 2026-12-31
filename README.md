@@ -12,7 +12,7 @@ Personal log of movies, series, documentaries and reality shows, for Windows and
 - Minha Lista, datas, repetições e acervo pessoal
 - Perfis com PIN, senha ou biometria
 - Títulos ocultos, que só aparecem para quem segura o perfil e arrasta até o cadeado
-- Relatórios semanais, mensais e anuais, com retrospectiva em 5 estilos
+- Relatórios semanais, mensais e anuais, com retrospectiva animada em 9 temas, cada um com a sua música
 - Concluídos: tudo que você já terminou, em blocos e com filtros. A obra fica lá mesmo se o vídeo for apagado, e às vezes volta no Início, em "Ver novamente"
 - Sincronização cifrada na rede local, sem servidor
 - Detecção opcional do que está tocando no aparelho, com o selo AUTO no que ela registrou
@@ -48,6 +48,7 @@ A aba **Vídeos** procura os vídeos do aparelho. No Windows, começa pelas past
 - Abre os formatos comuns (MKV, MP4, AVI, MOV, TS, WMV, FLV, RMVB) e legendas SRT, ASS, SMI, VTT, SUB e PGS
 - Legendas da mesma pasta com o mesmo título entram sozinhas, também em codificações antigas
 - Escolha de áudio e legenda, com sincronia, velocidade, cor, tamanho e fundo da legenda
+- Tradução das legendas do inglês para o português no próprio aparelho, sem internet. Com o app em português, o botão **Traduzir** aparece ao lado da legenda ligada
 - Decodificador automático, HW+, HW ou SW
 - No Windows: clique pausa, clique duplo ou F abre em tela cheia, a roda do mouse muda o volume. Os outros atalhos estão nos 3 pontinhos. Com o mouse em cima da barra de reprodução aparece o quadro daquela posição
 - Gestos no Android: deslize para os lados para avançar ou voltar vendo os quadros, no lado esquerdo para o brilho e no direito para o volume; toque duas vezes para pular alguns segundos
@@ -64,10 +65,12 @@ A aba **Vídeos** procura os vídeos do aparelho. No Windows, começa pelas past
 | Pasta | O que tem |
 |---|---|
 | `lib/core` | Banco local, TMDB, estatísticas, sincronização, backup, detecção e avisos |
-| `lib/ui` | Telas e os 5 estilos de retrospectiva |
+| `lib/ui` | Telas; em `recap/`, os 9 temas da retrospectiva |
 | `lib/ui/player` | Reprodutor de vídeo |
 | `packages/media_kit_libs_android_video` | Motor de vídeo completo do Android, em LGPL |
 | `packages/media_kit_libs_windows_video` | Motor de vídeo completo do Windows, em GPL. A primeira compilação baixa 32 MB |
+| `native/translator` | Tradutor de legendas, em C++, para Android e Windows. As regras do texto ficam em `lib/core/translate_text.dart` |
+| `assets/translate` | Modelo de tradução do Firefox, em MPL 2.0 |
 | `windows/runner/player_bridge.cpp` | Pastas, miniaturas e tela acesa no Windows |
 | `android/.../PlayerBridge.kt` | Arquivos, legendas antigas, brilho e volume no Android |
 | `windows/runner/media_snapshot.cpp` | Lê o que está tocando no Windows |
@@ -96,5 +99,7 @@ O APK é assinado com a chave de depuração deste PC. Para atualizar o app sem 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 Disponibilidade nos streamings: JustWatch, via TMDB. Entradas e saídas do catálogo: Streaming Availability API, da Movie of the Night.
+
+Tradução de legendas: modelo inglês-português do [Firefox Translations](https://github.com/mozilla/translations), da Mozilla, em MPL 2.0.
 
 Reprodutor: [media_kit](https://github.com/media-kit/media-kit) (MIT), [mpv](https://mpv.io) e [FFmpeg](https://ffmpeg.org). No APK, os dois últimos vêm em LGPL 3, [compilados pelo projeto media-kit](https://github.com/media-kit/libmpv-android-video-build/releases/tag/v1.1.6). Os textos das licenças estão em `packages/media_kit_libs_android_video/LICENSE` e dentro do APK. No Windows, o motor é em GPL e não faz parte deste repositório: a compilação o baixa.

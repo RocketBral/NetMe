@@ -274,15 +274,16 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  late final int _start = HomeTab.shown.indexOf(HomeTab.of(context.read<Library>()));
+  late final HomeTab _start = HomeTab.of(context.read<Library>());
 
-  /// As abas por onde você passou, sem repetir. A última é a que está aberta.
-  late final List<int> _path = [_start];
-  int get _tab => _path.last;
+  /// As abas por onde você passou, sem repetir; nulo são os Ajustes.
+  /// A última é a que está aberta.
+  late final List<HomeTab?> _path = [_start];
 
-  static List<(IconData, IconData, String, Widget)> get _tabs => [
-        for (final t in HomeTab.shown)
+  static List<(HomeTab?, IconData, IconData, String, Widget)> _tabs(Library lib) => [
+        for (final t in HomeTab.shown(lib))
           (
+            t,
             t.icon,
             t.selectedIcon,
             t.label,
@@ -294,10 +295,10 @@ class _ShellState extends State<Shell> {
               HomeTab.relatorios => const ReportsPage(),
             }
           ),
-        (Icons.settings_outlined, Icons.settings, tr('Ajustes'), const SettingsPage()),
+        (null, Icons.settings_outlined, Icons.settings, tr('Ajustes'), const SettingsPage()),
       ];
 
-  void _select(int i) => setState(() {
+  void _select(HomeTab? i) => setState(() {
         i == _start ? _path.clear() : _path.remove(i);
         _path.add(i);
       });
@@ -317,16 +318,20 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
     final wide = MediaQuery.sizeOf(context).width >= 720;
-    final tabs = _tabs;
+    final tabs = _tabs(lib);
+    // A aba aberta pode sumir, como Novidades quando a chave sai.
+    _path.removeWhere((t) => !tabs.any((x) => x.$1 == t));
+    if (_path.isEmpty) _path.add(HomeTab.inicio);
+    final tab = tabs.indexWhere((x) => x.$1 == _path.last);
     final body = Column(children: [
-      if (lib.tmdbKey.isEmpty && _tab != tabs.length - 1)
+      if (lib.tmdbKey.isEmpty && _path.last != null)
         MaterialBanner(
           leading: const Icon(Icons.vpn_key_outlined),
           content: Text(tr('Para buscar títulos, cadastre uma chave gratuita do TMDB.')),
           actions: [TextButton(onPressed: () => Navigator.push(
                     context, MaterialPageRoute<void>(builder: (_) => const KeysPage())), child: Text(tr('Cadastrar')))],
         ),
-      Expanded(child: tabs[_tab].$4),
+      Expanded(child: tabs[tab].$5),
     ]);
     return PopScope(
       canPop: false,
@@ -339,12 +344,12 @@ class _ShellState extends State<Shell> {
             ? body
             : Row(children: [
                 NavigationRail(
-                  selectedIndex: _tab,
-                  onDestinationSelected: _select,
+                  selectedIndex: tab,
+                  onDestinationSelected: (i) => _select(tabs[i].$1),
                   labelType: NavigationRailLabelType.all,
                   scrollable: true, // com o celular deitado, os itens não cabem
                   destinations: [
-                    for (final (i, s, l, _) in _tabs)
+                    for (final (_, i, s, l, _) in tabs)
                       NavigationRailDestination(icon: Icon(i), selectedIcon: Icon(s), label: Text(l)),
                   ],
                 ),
@@ -355,10 +360,10 @@ class _ShellState extends State<Shell> {
       bottomNavigationBar: wide
           ? null
           : NavigationBar(
-              selectedIndex: _tab,
-              onDestinationSelected: _select,
+              selectedIndex: tab,
+              onDestinationSelected: (i) => _select(tabs[i].$1),
               destinations: [
-                for (final (i, s, l, _) in _tabs)
+                for (final (_, i, s, l, _) in tabs)
                   NavigationDestination(icon: Icon(i), selectedIcon: Icon(s), label: l),
               ],
             ),

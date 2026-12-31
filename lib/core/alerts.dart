@@ -5,6 +5,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'lang.dart';
 import 'library.dart';
 import 'models.dart';
+import 'stats.dart';
 
 class SeasonAlert {
   const SeasonAlert(this.key, this.title, this.season, this.released);
@@ -90,10 +91,10 @@ class Alerts {
     for (final a in seasonAlerts(lib.openTitles, now)) {
       await _once(lib, a.key, a.heading, a.body);
     }
-    if (now.month == 12 && now.day >= 20) {
-      final seen = lib.openTitles.any((t) => t.watches.any((w) => w.at?.year == now.year));
+    if (recapYear(now) case final year?) {
+      final seen = lib.openTitles.any((t) => t.watches.any((w) => w.at?.year == year));
       if (seen) {
-        await _once(lib, 'recap:${now.year}', tr('Sua retrospectiva {0} está pronta', [now.year]),
+        await _once(lib, 'recap:$year', tr('Sua retrospectiva {0} está pronta', [year]),
             tr('Veja como foi seu ano em Relatórios.'));
       }
     }

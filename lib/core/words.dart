@@ -4,7 +4,6 @@ const words = <String, (String, String)>{
   '1 pasta': ('1 folder', '1 carpeta'),
   'ALUGUEL': ('RENT', 'ALQUILER'),
   'COMPRA': ('BUY', 'COMPRA'),
-  '{0} e {1}.': ('{0} and {1}.', '{0} y {1}.'),
   '1 filme': ('1 movie', '1 película'),
   '1 dia': ('1 day', '1 día'),
   'A a Z': ('A to Z', 'De la A a la Z'),
@@ -1240,14 +1239,6 @@ const words = <String, (String, String)>{
     'Left: {0}',
     'Salió: {0}'
   ),
-  'Falta a chave do catálogo': (
-    'The catalog key is missing',
-    'Falta la clave del catálogo'
-  ),
-  'Para ver tudo que entra e sai dos streamings no Brasil, cadastre em Ajustes uma chave gratuita do Streaming Availability.': (
-    'To see everything that joins and leaves streaming in Brazil, add a free Streaming Availability key in Settings.',
-    'Para ver todo lo que entra y sale de los streamings en Brasil, añade en Ajustes una clave gratuita de Streaming Availability.'
-  ),
   'Consultar de novo': (
     'Check again',
     'Consultar de nuevo'
@@ -1427,10 +1418,6 @@ const words = <String, (String, String)>{
   'Legenda': (
     'Subtitle',
     'Subtítulo'
-  ),
-  'Este vídeo não tem áudio.': (
-    'This video has no audio.',
-    'Este vídeo no tiene audio.'
   ),
   'Escolher um arquivo': (
     'Choose a file',
@@ -1972,25 +1959,13 @@ const words = <String, (String, String)>{
     'Year in review',
     'Resumen del año'
   ),
-  'Tudo que você assistiu, em poucos minutos.': (
-    'Everything you watched, in a few minutes.',
-    'Todo lo que viste, en pocos minutos.'
-  ),
   'Tempo de tela': (
     'Screen time',
     'Tiempo de pantalla'
   ),
-  'São {0} dias inteiros.': (
-    'That\'s {0} full days.',
-    'Son {0} días enteros.'
-  ),
   'Dono do seu ano': (
     'It owned your year',
     'Se adueñó de tu año'
-  ),
-  '{0} só nesse título.': (
-    '{0} on this title alone.',
-    '{0} solo en este título.'
   ),
   'Mais tempo com você': (
     'Most time with you',
@@ -2004,29 +1979,9 @@ const words = <String, (String, String)>{
     'Your favorite',
     'Tu favorito'
   ),
-  'Nota {0}': (
-    'Score {0}',
-    'Nota {0}'
-  ),
   'Valeu repetir': (
     'Worth repeating',
     'Valió la pena repetir'
-  ),
-  'Você voltou 1 vez.': (
-    'You came back once.',
-    'Volviste 1 vez.'
-  ),
-  'Você voltou {0} vezes.': (
-    'You came back {0} times.',
-    'Volviste {0} veces.'
-  ),
-  'Seu jeito de assistir': (
-    'The way you watch',
-    'Tu forma de ver'
-  ),
-  'É o seu dia de sofá.': (
-    'That\'s your couch day.',
-    'Es tu día de sofá.'
   ),
   'Maior maratona': (
     'Longest marathon',
@@ -2040,14 +1995,6 @@ const words = <String, (String, String)>{
     '{0} days',
     '{0} días'
   ),
-  'Categoria do ano': (
-    'Category of the year',
-    'Categoría del año'
-  ),
-  'Títulos diferentes': (
-    'Different titles',
-    'Títulos diferentes'
-  ),
   'Fim': (
     'The end',
     'Fin'
@@ -2055,10 +2002,6 @@ const words = <String, (String, String)>{
   'Até {0}': (
     'See you in {0}',
     'Hasta {0}'
-  ),
-  'Que venham boas histórias.': (
-    'May good stories come.',
-    'Que vengan buenas historias.'
   ),
   'Sem registros em {0}': (
     'Nothing logged in {0}',
@@ -2088,10 +2031,6 @@ const words = <String, (String, String)>{
     'Movie night',
     'Sesión de cine'
   ),
-  'Fliperama': (
-    'Arcade',
-    'Arcade'
-  ),
   'Primeira página': (
     'Front page',
     'Primera plana'
@@ -2099,10 +2038,6 @@ const words = <String, (String, String)>{
   'Constelação': (
     'Constellation',
     'Constelación'
-  ),
-  'Álbum de fotos': (
-    'Photo album',
-    'Álbum de fotos'
   ),
   'Semana': (
     'Week',
@@ -2199,18 +2134,6 @@ const words = <String, (String, String)>{
   '{0}x de novo': (
     '{0}x again',
     '{0}x otra vez'
-  ),
-  'Retrospectivas': (
-    'Years in review',
-    'Resúmenes del año'
-  ),
-  'Seu {0}': (
-    'Your {0}',
-    'Tu {0}'
-  ),
-  'Estilo: {0}': (
-    'Style: {0}',
-    'Estilo: {0}'
   ),
   'Sem registros no período anterior para comparar': (
     'Nothing logged in the previous period to compare',
@@ -2407,10 +2330,6 @@ const words = <String, (String, String)>{
   'Chave do Streaming Availability (opcional)': (
     'Streaming Availability key (optional)',
     'Clave de Streaming Availability (opcional)'
-  ),
-  'Mostra o que entra e sai dos streamings. Gratuita até 1.000 consultas por mês.': (
-    'Shows what joins and leaves streaming services. Free up to 1,000 requests per month.',
-    'Muestra lo que entra y sale de los streamings. Gratuita hasta 1.000 consultas al mes.'
   ),
   'Avisar sobre temporadas novas': (
     'Notify about new seasons',
@@ -2911,5 +2830,67 @@ const words = <String, (String, String)>{
   'Tire algum filtro para ver mais.': (
     'Remove a filter to see more.',
     'Quita algún filtro para ver más.'
+  ),
+  '{0} Recap': (
+    '{0} Recap',
+    'Recap {0}'
+  ),
+  'Relembre o ano de {0}': (
+    'Look back on {0}',
+    'Revive el año {0}'
+  ),
+  'Modelos de retrospectiva': (
+    'Year in review styles',
+    'Estilos de resumen del año'
+  ),
+  'Vez de {0}': (
+    'Used in {0}',
+    'Le toca a {0}'
+  ),
+  'Anos anteriores': (
+    'Past years',
+    'Años anteriores'
+  ),
+  'Mostra a aba Novidades, com o que entra e sai dos streamings. Gratuita até 1.000 consultas por mês.': (
+    'Shows the What\'s New tab, with what joins and leaves streaming services. Free for up to 1,000 requests a month.',
+    'Muestra la pestaña Novedades, con lo que entra y sale de los servicios de streaming. Gratis hasta 1.000 consultas al mes.'
+  ),
+  '{0} e {1}': ('{0} and {1}', '{0} y {1}'),
+  'O primeiro play': ('The first play', 'El primer play'),
+  'Streaming favorito': ('Favorite streaming', 'Streaming favorito'),
+  'Gênero do ano': ('Genre of the year', 'Género del año'),
+  'Primeira nota 90+': ('First 90+ score', 'Primera nota 90+'),
+  'Primeira nota 40-': ('First 40- score', 'Primera nota 40-'),
+  'Saiu este ano': ('Out this year', 'Salió este año'),
+  'Direto do baú': ('From the attic', 'Del baúl'),
+  'Série estreante': ('New show', 'Serie de estreno'),
+  'Série que continuou': ('Returning show', 'Serie que siguió'),
+  'Episódio no repeat': ('Episode on repeat', 'Episodio en bucle'),
+  'No repeat': ('On repeat', 'En bucle'),
+  'Seu dia da semana': ('Your day of the week', 'Tu día de la semana'),
+  'Mês mais cheio': ('Busiest month', 'El mes más lleno'),
+  'Maiores decepções': ('Biggest letdowns', 'Mayores decepciones'),
+  'Anos 80': ('The 80s', 'Años 80'),
+  'Super-heróis': ('Superheroes', 'Superhéroes'),
+  'TV em preto e branco': ('Black and white TV', 'TV en blanco y negro'),
+  '16 bits': ('16-bit', '16 bits'),
+  'Futurista': ('Futuristic', 'Futurista'),
+  'Colagem pop': ('Pop collage', 'Collage pop'),
+  'Fase {0}-{1}': ('Stage {0}-{1}', 'Fase {0}-{1}'),
+  'Tirar o som': ('Mute', 'Quitar el sonido'),
+  'O Arco-íris já usa todas as cores.': (
+    'Rainbow already uses every color.',
+    'El Arcoíris ya usa todos los colores.'
+  ),
+  'Traduzir': ('Translate', 'Traducir'),
+  'Traduzida': ('Translated', 'Traducida'),
+  'Traduzir do inglês para o português': (
+    'Translate from English to Portuguese',
+    'Traducir del inglés al portugués'
+  ),
+  'Mostrar a legenda original': ('Show the original subtitle', 'Mostrar el subtítulo original'),
+  'Não deu para abrir o tradutor.': (
+    "Couldn't open the translator.",
+    'No se pudo abrir el traductor.'
   ),
 };

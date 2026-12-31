@@ -9,26 +9,20 @@ import '../core/models.dart';
 import '../core/tmdb.dart';
 import 'common.dart';
 import 'detail.dart';
+import 'segments.dart';
 
 class SearchLauncher extends StatelessWidget {
   const SearchLauncher({super.key});
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: SearchBar(
-              hintText: tr('Buscar filme, série, reality...'),
-              leading: const Padding(
-                  padding: EdgeInsets.only(left: 8, right: 4), child: Icon(Icons.search)),
-              elevation: const WidgetStatePropertyAll(0),
-              readOnly: true,
-              onTap: () => Navigator.push(
-                  context, MaterialPageRoute<void>(builder: (_) => const SearchPage())),
-            ),
-          ),
+  Widget build(BuildContext context) => Middle(
+        child: SearchBar(
+          hintText: tr('Buscar filme, série, reality...'),
+          leading: const Padding(
+              padding: EdgeInsets.only(left: 8, right: 4), child: Icon(Icons.search)),
+          elevation: const WidgetStatePropertyAll(0),
+          readOnly: true,
+          onTap: () => Navigator.push(
+              context, MaterialPageRoute<void>(builder: (_) => const SearchPage())),
         ),
       );
 }

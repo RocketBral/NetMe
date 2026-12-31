@@ -1,0 +1,210 @@
+# abertura
+{0} rendeu. Bora rever?|{0} was quite a year. Shall we look back?|{0} dio para mucho. ¿Lo repasamos?
+Pega a pipoca: o filme agora é o seu ano.|Grab the popcorn: tonight's movie is your year.|Prepara las palomitas: la película de hoy es tu año.
+Tudo que passou pela sua tela em {0}, em poucos minutos.|Everything that crossed your screen in {0}, in a few minutes.|Todo lo que pasó por tu pantalla en {0}, en pocos minutos.
+Anteriormente, na sua vida de sofá...|Previously, on your couch...|Anteriormente, en tu sofá...
+{0} teve começo, meio e muitos créditos finais.|{0} had a beginning, a middle and plenty of end credits.|{0} tuvo principio, nudo y muchos créditos finales.
+Luzes apagadas. {0} vai começar de novo.|Lights off. {0} is about to start again.|Luces apagadas. {0} va a empezar otra vez.
+Se {0} fosse uma série, você teria visto até o fim.|If {0} were a show, you'd have seen it through.|Si {0} fuera una serie, la habrías visto hasta el final.
+Será que você lembra de tudo que viu em {0}?|Do you remember everything you watched in {0}?|¿Recuerdas todo lo que viste en {0}?
+O elenco é grande, mas o papel principal é seu.|It's a big cast, but the lead role is yours.|El reparto es grande, pero el papel principal es tuyo.
+Um ano inteiro, sem comerciais.|A whole year, no commercials.|Un año entero, sin anuncios.
+O replay de {0} está no ar.|The {0} replay is on.|La repetición de {0} está en el aire.
+Você apertou o play. A gente anotou.|You pressed play. We took notes.|Tú le diste al play. Nosotros tomamos nota.
+Toda boa história merece uma recapitulação.|Every good story deserves a recap.|Toda buena historia merece un resumen.
+{0} passou voando, mas ficou registrado.|{0} flew by, but it's all on record.|{0} pasó volando, pero quedó registrado.
+Sem spoilers: foi um ano e tanto.|No spoilers: it was quite a year.|Sin spoilers: fue todo un año.
+Cenas do seu ano, na ordem que a gente quis.|Scenes from your year, in the order we liked.|Escenas de tu año, en el orden que quisimos.
+Aumenta o som e vem lembrar de {0}.|Turn it up and come remember {0}.|Sube el volumen y ven a recordar {0}.
+Doze meses, um controle remoto e muita história.|Twelve months, one remote and a lot of stories.|Doce meses, un mando y muchas historias.
+O making of de {0} é este aqui.|This is the making of {0}.|Este es el detrás de cámaras de {0}.
+Pode sentar. Essa sessão é sobre você.|Take a seat. This screening is about you.|Toma asiento. Esta función es sobre ti.
+# tempo
+{1}. Isso é que é dedicação.|{1}. Now that's dedication.|{1}. Eso sí que es dedicación.
+O sofá mandou um abraço: foram {1}.|The couch says hi: it was {1}.|El sofá te manda saludos: fueron {1}.
+{0} de história entrando pelos olhos.|{0} of stories, straight through the eyes.|{0} de historias entrando por los ojos.
+Você viveu {0} na vida dos outros.|You spent {0} living other people's lives.|Viviste {0} en la vida de otros.
+Entre um play e outro, {1}.|Between one play and the next, {1}.|Entre un play y otro, {1}.
+{0} em que ninguém podia te chamar.|{0} when nobody was allowed to call you.|{0} en los que nadie podía llamarte.
+O controle remoto pediu férias depois de {0}.|The remote asked for a vacation after {0}.|El mando pidió vacaciones después de {0}.
+Tempo perdido? Que nada. Foram {1}.|Wasted time? No way. It was {1}.|¿Tiempo perdido? Para nada. Fueron {1}.
+Se assistir fosse esporte, {0} valiam medalha.|If watching were a sport, {0} would earn a medal.|Si ver la tele fuera deporte, {0} valdrían medalla.
+{0}. A tela já te chama pelo apelido.|{0}. The screen is on a first-name basis with you.|{0}. La pantalla ya te llama por tu apodo.
+Somando tudo: {1}. E a gente contou.|All added up: {1}. And yes, we counted.|Sumándolo todo: {1}. Y sí, lo contamos.
+Foram {0} de "só mais um".|That's {0} of "just one more".|Fueron {0} de "solo uno más".
+O tempo passa rápido quando a história é boa: {0}.|Time flies when the story is good: {0}.|El tiempo vuela cuando la historia es buena: {0}.
+{1}, e cada minuto está anotado.|{1}, and every minute is on record.|{1}, y cada minuto está anotado.
+A pipoca não teve descanso em {0}.|The popcorn never rested in {0}.|Las palomitas no descansaron en {0}.
+{0} longe do mundo, perto da tela.|{0} away from the world, close to the screen.|{0} lejos del mundo, cerca de la pantalla.
+Dava para dar a volta ao mundo. Você preferiu {1}.|You could have traveled the world. You chose {1}.|Podías dar la vuelta al mundo. Preferiste {1}.
+Haja almofada para {0}.|That takes a lot of cushions: {0}.|Hacen falta cojines para {0}.
+{0} de tela ligada e telefone no silencioso. Ou quase.|{0} with the screen on and the phone on silent. Almost.|{0} con la pantalla encendida y el móvil en silencio. O casi.
+No fim das contas, {1}. Nada mal.|When all is said and done, {1}. Not bad.|Al final, {1}. Nada mal.
+# streaming
+{0} foi a sua segunda casa.|{0} was your second home.|{0} fue tu segunda casa.
+Se o {0} cobrasse aluguel, você já era de casa.|If {0} charged rent, you'd be family by now.|Si {0} cobrara alquiler, ya serías de la familia.
+Quando batia a dúvida, a resposta era {0}.|When in doubt, the answer was {0}.|Ante la duda, la respuesta era {0}.
+{1} no {0}. A mensalidade se pagou.|{1} on {0}. That subscription paid for itself.|{1} en {0}. La suscripción se amortizó.
+O {0} deve ter sentido a sua falta nos dias sem play.|{0} must have missed you on the days without a play.|{0} debió de echarte de menos los días sin play.
+Entre tantos aplicativos, seu dedo foi direto no {0}.|Out of all those apps, your finger went straight to {0}.|Entre tantas aplicaciones, tu dedo fue directo a {0}.
+O {0} já sabe até como você gosta da almofada.|{0} even knows how you like your cushion.|{0} ya sabe hasta cómo te gusta el cojín.
+"Ainda está assistindo?" No {0}, quase sempre sim.|"Are you still watching?" On {0}, almost always yes.|"¿Sigues ahí?" En {0}, casi siempre sí.
+Foi com o {0} que você passou mais noites.|{0} is where you spent the most nights.|Fue con {0} con quien pasaste más noches.
+O troféu de companhia do ano vai para o {0}.|The companion of the year award goes to {0}.|El premio a la compañía del año es para {0}.
+{0}: aberto {1}, e contando.|{0}: open for {1}, and counting.|{0}: abierto {1}, y sumando.
+O {0} ganhou a disputa pela sua tela.|{0} won the battle for your screen.|{0} ganó la batalla por tu pantalla.
+Sua conta no {0} trabalhou bastante.|Your {0} account worked hard.|Tu cuenta de {0} trabajó mucho.
+Tem relação séria e tem você com o {0}.|There are serious relationships, and there's you and {0}.|Hay relaciones serias, y estáis tú y {0}.
+O botão do {0} já está até gasto.|The {0} button is pretty worn out by now.|El botón de {0} ya está hasta gastado.
+De todas as portas, você entrou mais pela do {0}.|Of all the doors, you walked through {0}'s the most.|De todas las puertas, la que más cruzaste fue la de {0}.
+{0} na liderança, com {1}.|{0} in the lead, with {1}.|{0} a la cabeza, con {1}.
+Pode mandar flores: o {0} te acompanhou o ano todo.|You could send flowers: {0} was with you all year.|Puedes enviarle flores: {0} te acompañó todo el año.
+O algoritmo do {0} agradece a preferência.|The {0} algorithm thanks you for your loyalty.|El algoritmo de {0} agradece tu preferencia.
+Pódio definido: ninguém passou o {0}.|The podium is set: nobody beat {0}.|Podio definido: nadie superó a {0}.
+# topo
+Se dedicar tempo é amor, você amou {0}: {1} esse ano.|If giving time is love, you loved {0}: {1} this year.|Si dedicar tiempo es amor, amaste {0}: {1} este año.
+{0} ficou com a maior fatia do seu ano: {1}.|{0} got the biggest slice of your year: {1}.|{0} se quedó con la mayor parte de tu año: {1}.
+Ninguém ocupou mais o seu sofá que {0}.|Nobody took up more of your couch than {0}.|Nadie ocupó más tu sofá que {0}.
+{1} com {0}. Já dá para chamar de amizade.|{1} with {0}. You can call that a friendship.|{1} con {0}. Ya se puede llamar amistad.
+O ano tinha dono, e o nome dele é {0}.|The year had an owner, and its name is {0}.|El año tenía dueño, y se llama {0}.
+{0} chegou, sentou e ficou {1}.|{0} came in, sat down and stayed for {1}.|{0} llegó, se sentó y se quedó {1}.
+Você e {0}: {1} de pura convivência.|You and {0}: {1} of pure togetherness.|Tú y {0}: {1} de pura convivencia.
+Se {0} fosse um lugar, você já teria CEP lá.|If {0} were a place, you'd have a zip code there.|Si {0} fuera un lugar, ya tendrías código postal allí.
+{1} depois, {0} ainda mora na sua cabeça.|{1} later, {0} still lives in your head.|{1} después, {0} sigue viviendo en tu cabeza.
+Foi {0} que apagou a luz de muita noite sua.|{0} turned the lights off on many of your nights.|Fue {0} quien apagó la luz de muchas de tus noches.
+Medalha de ouro em tempo de tela: {0}.|Gold medal in screen time: {0}.|Medalla de oro en tiempo de pantalla: {0}.
+Teve de tudo no ano, mas principalmente {0}.|The year had a bit of everything, but mostly {0}.|El año tuvo de todo, pero sobre todo {0}.
+{0} pediu um tempo com você. Levou {1}.|{0} asked for some of your time. It got {1}.|{0} te pidió un rato. Se llevó {1}.
+Dava para decorar as falas: {1} de {0}.|Enough to learn the lines by heart: {1} of {0}.|Daba para aprenderse los diálogos: {1} de {0}.
+{0} pode colocar no currículo: seu número 1.|{0} can put it on the résumé: your number 1.|{0} puede ponerlo en el currículum: tu número 1.
+Você deu play, e {0} não quis mais ir embora.|You pressed play, and {0} never wanted to leave.|Le diste al play y {0} ya no quiso irse.
+A gente até ia variar, mas só deu {0}.|We wanted some variety, but it was all {0}.|Queríamos variar, pero todo fue {0}.
+{1} bem gastas com {0}. Ou não, você que sabe.|{1} well spent with {0}. Or not, you tell us.|{1} bien aprovechadas con {0}. O no, tú sabrás.
+Quando alguém perguntar do seu ano, responda: {0}.|When someone asks about your year, just say: {0}.|Cuando te pregunten por tu año, responde: {0}.
+{0} virou parte da rotina, tipo escovar os dentes.|{0} became part of the routine, like brushing your teeth.|{0} se volvió parte de la rutina, como lavarse los dientes.
+# top5
+E esses aqui não saíram da sua tela.|And these never left your screen.|Y estos no salieron de tu pantalla.
+Seu tempo tem preferidos, e está tudo aqui.|Your time plays favorites, and here they are.|Tu tiempo tiene preferidos, y aquí están.
+O pódio ficou pequeno, então vai a lista.|The podium was too small, so here's the list.|El podio se quedó pequeño, así que aquí va la lista.
+{0} puxou a fila. O resto veio logo atrás.|{0} led the pack. The rest came right behind.|{0} abrió la fila. El resto vino detrás.
+Os donos das suas horas, em ordem de insistência.|The owners of your hours, by order of persistence.|Los dueños de tus horas, por orden de insistencia.
+Quem mais viu você de pijama em um ano.|Who saw you in pajamas the most this year.|Quienes más te vieron en pijama este año.
+Largada, corrida e chegada: {0} na frente.|Ready, set, done: {0} in front.|Salida, carrera y meta: {0} delante.
+A escalação titular do seu ano.|Your year's starting lineup.|La alineación titular de tu año.
+Se o ano fosse um festival, essa seria a programação.|If the year were a festival, this would be the lineup.|Si el año fuera un festival, este sería el cartel.
+Eles disputaram cada minuto seu.|They fought for every minute of yours.|Se disputaron cada minuto tuyo.
+Aqui estão os culpados pelas suas olheiras.|Here are the ones to blame for your dark circles.|Aquí están los culpables de tus ojeras.
+O ranking que ninguém pediu e todo mundo queria.|The ranking nobody asked for and everybody wanted.|El ranking que nadie pidió y todos querían.
+Aplausos para o elenco fixo do seu sofá.|A round of applause for your couch's regular cast.|Aplausos para el elenco fijo de tu sofá.
+Na soma das horas, deu isso aqui.|When we added up the hours, this came out.|Al sumar las horas, salió esto.
+{0} em primeiro. Alguém surpreso?|{0} in first. Anyone surprised?|{0} en primer lugar. ¿Alguna sorpresa?
+Os cinco segundos de fama viraram horas.|Their five seconds of fame turned into hours.|Sus cinco segundos de fama se volvieron horas.
+Uma turma de respeito.|A crew to be respected.|Un grupo de respeto.
+O tempo escolheu os finalistas.|Time picked the finalists.|El tiempo eligió a los finalistas.
+Nem precisa votar: o relógio decidiu.|No need to vote: the clock decided.|No hace falta votar: decidió el reloj.
+Com esses, o "só mais um" nunca funcionou.|With these, "just one more" never worked.|Con estos, el "solo uno más" nunca funcionó.
+# favorito
+{0} ganhou um lugar especial aí dentro.|{0} earned a special place in there.|{0} se ganó un lugar especial ahí dentro.
+De tudo que você viu, nada bateu {0}.|Of everything you watched, nothing beat {0}.|De todo lo que viste, nada superó a {0}.
+O Oscar da sua casa vai para {0}.|Your home Oscar goes to {0}.|El Óscar de tu casa es para {0}.
+{0} subiu a régua para todo o resto.|{0} raised the bar for everything else.|{0} subió el listón para todo lo demás.
+Dá vontade de esquecer {0} só para ver de novo pela primeira vez.|You'd forget {0} just to see it for the first time again.|Dan ganas de olvidar {0} solo para verlo otra vez por primera vez.
+Você deu a nota, e {0} levou o ano.|You gave the score, and {0} took the year.|Tú pusiste la nota, y {0} se llevó el año.
+{0} é daqueles que você recomenda sem perguntarem.|{0} is the kind you recommend without being asked.|{0} es de los que recomiendas sin que te pregunten.
+Coração disparado, nota lá em cima: {0}.|Heart racing, score way up: {0}.|Corazón acelerado, nota por las nubes: {0}.
+Quem ainda não viu {0} já ouviu você falar dele.|Those who haven't seen {0} have heard you talk about it.|Quien no ha visto {0} ya te ha oído hablar de ello.
+O melhor lugar do ano foi na frente de {0}.|The best seat of the year was in front of {0}.|El mejor sitio del año fue delante de {0}.
+{0} fez o ano valer o ingresso.|{0} made the year worth the ticket.|{0} hizo que el año valiera la entrada.
+Tem filme, tem série, e tem {0}.|There are movies, there are shows, and there's {0}.|Hay películas, hay series, y está {0}.
+Pode emoldurar: {0} foi o ponto alto.|Frame it: {0} was the high point.|Puedes enmarcarlo: {0} fue el punto más alto.
+{0} e você: encontro perfeito.|{0} and you: a perfect date.|{0} y tú: la cita perfecta.
+Se só desse para guardar um, seria {0}.|If you could only keep one, it would be {0}.|Si solo pudieras quedarte con uno, sería {0}.
+Quando os créditos de {0} subiram, você ficou ali parado.|When the {0} credits rolled, you just sat there.|Cuando salieron los créditos de {0}, te quedaste ahí.
+Nota alta não se dá à toa. {0} mereceu.|High scores don't come easy. {0} earned it.|Una nota alta no se regala. {0} se la ganó.
+{0}: a resposta para "o que você viu de bom?".|{0}: the answer to "seen anything good?".|{0}: la respuesta a "¿qué has visto de bueno?".
+O ano teve muitos bons momentos. {0} foi o melhor deles.|The year had many good moments. {0} was the best one.|El año tuvo muchos buenos momentos. {0} fue el mejor.
+A cadeira número 1 é de {0}, e ninguém senta nela.|Seat number 1 belongs to {0}, and nobody else sits there.|El asiento número 1 es de {0}, y nadie más se sienta ahí.
+# repetiuTitulo
+Você gostou mesmo de {0}: assistiu {1} vezes.|You really liked {0}: you watched it {1} times.|Te gustó de verdad {0}: lo viste {1} veces.
+Me diz se enjoou dessa aqui. Você viu {1} vezes.|Tell me if you're sick of this one. You watched it {1} times.|Dime si te cansaste de esta. La viste {1} veces.
+{0} de novo? De novo. {1} vezes no total.|{0} again? Again. {1} times in total.|¿{0} otra vez? Otra vez. {1} veces en total.
+Na vez número {1}, {0} ainda surpreendeu?|On watch number {1}, did {0} still surprise you?|En la vez número {1}, ¿{0} todavía te sorprendió?
+Você já sabe o final de {0}. Viu {1} vezes mesmo assim.|You know how {0} ends. You watched it {1} times anyway.|Ya sabes cómo termina {0}. Lo viste {1} veces igual.
+{0} é a sua comida caseira: {1} porções.|{0} is your comfort food: {1} servings.|{0} es tu comida casera: {1} raciones.
+Uma vez é curiosidade. {1} vezes é carinho.|Once is curiosity. {1} times is affection.|Una vez es curiosidad. {1} veces es cariño.
+{0} tocou no repeat: {1} vezes.|{0} was on repeat: {1} times.|{0} sonó en bucle: {1} veces.
+O elenco de {0} já te cumprimenta. {1} vezes.|The cast of {0} says hello to you by now. {1} times.|El reparto de {0} ya te saluda. {1} veces.
+Tem gente que relê livro. Você reviu {0}: {1} vezes.|Some people reread books. You rewatched {0}: {1} times.|Hay quien relee libros. Tú volviste a ver {0}: {1} veces.
+{0} passou no teste do replay {1} vezes.|{0} passed the replay test {1} times.|{0} pasó la prueba de la repetición {1} veces.
+Se {0} tivesse cartão fidelidade, a próxima era grátis. {1} vezes!|If {0} had a loyalty card, the next one would be free. {1} times!|Si {0} tuviera tarjeta de cliente, la próxima sería gratis. ¡{1} veces!
+Você e {0} têm assunto: {1} encontros.|You and {0} have a thing going: {1} dates.|Tú y {0} tenéis historia: {1} citas.
+{1} vezes {0}. A gente não julga. Admira.|{1} times {0}. No judgment here. Just admiration.|{1} veces {0}. No juzgamos. Admiramos.
+Já dá para dublar {0}. Foram {1} vezes.|You could do the voices in {0} by now. That was {1} times.|Ya podrías doblar {0}. Fueron {1} veces.
+Clássico pessoal é assim: {0}, {1} vezes.|That's what a personal classic looks like: {0}, {1} times.|Un clásico personal es así: {0}, {1} veces.
+Com tanta coisa nova, você voltou para {0}. {1} vezes.|With so much new stuff, you went back to {0}. {1} times.|Con tantas novedades, volviste a {0}. {1} veces.
+{0} nunca decepciona, né? Prova: {1} vezes.|{0} never lets you down, does it? Proof: {1} times.|{0} nunca falla, ¿verdad? La prueba: {1} veces.
+O play de {0} ficou quentinho: {1} vezes.|The play button on {0} is still warm: {1} times.|El play de {0} sigue calentito: {1} veces.
+Saudade tem nome: {0}. E número: {1} vezes.|Missing something has a name: {0}. And a number: {1} times.|La nostalgia tiene nombre: {0}. Y número: {1} veces.
+# repetiuEpisodio
+Você gostou mesmo do episódio {0} da {1} temporada de {2}. {3} vezes assistidas.|You really liked episode {0} from the {1} season of {2}. Watched {3} times.|Te gustó de verdad el episodio {0} de la {1} temporada de {2}. Visto {3} veces.
+Se dedicar tempo é amor, você amou esse episódio: {0}, da {1} temporada de {2}. {3} vezes.|If giving time is love, you loved this episode: {0}, from the {1} season of {2}. {3} times.|Si dedicar tiempo es amor, amaste este episodio: {0}, de la {1} temporada de {2}. {3} veces.
+{3} vezes no mesmo episódio? O {0} da {1} temporada de {2} deve ser bom.|{3} times on the same episode? Number {0} from the {1} season of {2} must be good.|¿{3} veces el mismo episodio? El {0} de la {1} temporada de {2} debe de ser bueno.
+De {2} inteira, você quis repetir o {0} da {1} temporada. {3} vezes.|Out of all of {2}, you replayed {0} from the {1} season. {3} times.|De toda {2}, quisiste repetir el {0} de la {1} temporada. {3} veces.
+Alguma coisa aconteceu no {0} da {1} temporada de {2}. Você foi conferir {3} vezes.|Something happened in {0} from the {1} season of {2}. You checked it {3} times.|Algo pasó en el {0} de la {1} temporada de {2}. Fuiste a comprobarlo {3} veces.
+O episódio {0} já é seu: {1} temporada de {2}, {3} vezes.|Episode {0} is yours by now. The {1} season of {2}, {3} times.|El episodio {0} ya es tuyo. La {1} temporada de {2}, {3} veces.
+Tem cena que pede replay: {0}, da {1} temporada de {2}. {3} vezes.|Some scenes beg for a replay: {0}, from the {1} season of {2}. {3} times.|Hay escenas que piden repetición: {0}, de la {1} temporada de {2}. {3} veces.
+O próximo episódio podia esperar. O {0} da {1} temporada de {2} passou {3} vezes.|The next episode could wait. {0} from the {1} season of {2} played {3} times.|El siguiente episodio podía esperar. El {0} de la {1} temporada de {2} se vio {3} veces.
+Você pausou a vida {3} vezes pelo {0} da {1} temporada de {2}.|You paused life {3} times for {0} from the {1} season of {2}.|Pusiste la vida en pausa {3} veces por el {0} de la {1} temporada de {2}.
+Decorou? {0}, {1} temporada de {2}, {3} vezes.|Know it by heart yet? {0}, {1} season of {2}, {3} times.|¿Ya te lo sabes? {0}, {1} temporada de {2}, {3} veces.
+{2} tem muitos episódios. Seu coração escolheu o {0} da {1} temporada, {3} vezes.|{2} has many episodes. Your heart picked {0} from the {1} season, {3} times.|{2} tiene muchos episodios. Tu corazón eligió el {0} de la {1} temporada, {3} veces.
+Não foi bug: o {0} da {1} temporada de {2} apareceu {3} vezes mesmo.|Not a bug: {0} from the {1} season of {2} really did show up {3} times.|No fue un error: el {0} de la {1} temporada de {2} apareció {3} veces de verdad.
+Esse episódio merecia moldura: {0}, {1} temporada de {2}. {3} vezes.|This episode deserves a frame: {0}, {1} season of {2}. {3} times.|Este episodio merece un marco: {0}, {1} temporada de {2}. {3} veces.
+{3} vezes o {0} da {1} temporada de {2}. Contou para alguém?|{3} times {0} from the {1} season of {2}. Did you tell anyone?|{3} veces el {0} de la {1} temporada de {2}. ¿Se lo contaste a alguien?
+O botão de voltar sabe bem: {0}, {1} temporada de {2}, {3} vezes.|The back button knows it well: {0}, {1} season of {2}, {3} times.|El botón de volver lo sabe bien: {0}, {1} temporada de {2}, {3} veces.
+Episódio do ano, por insistência: {0}, da {1} temporada de {2}. {3} vezes.|Episode of the year, by persistence: {0}, from the {1} season of {2}. {3} times.|Episodio del año, por insistencia: {0}, de la {1} temporada de {2}. {3} veces.
+Você viu {2} em frente, mas voltou para o {0} da {1} temporada. {3} vezes.|You moved ahead in {2}, but went back to {0} from the {1} season. {3} times.|Avanzaste en {2}, pero volviste al {0} de la {1} temporada. {3} veces.
+Que episódio, hein? {0}, {1} temporada de {2}. {3} vezes não é acaso.|What an episode, right? {0}, {1} season of {2}. {3} times is no accident.|Qué episodio, ¿eh? {0}, {1} temporada de {2}. {3} veces no es casualidad.
+{0}, {1} temporada de {2}: {3} sessões e nenhuma reclamação.|{0}, {1} season of {2}: {3} screenings and no complaints.|{0}, {1} temporada de {2}: {3} sesiones y ninguna queja.
+Se perguntarem por onde começar {2}, você vai dizer: {0}, {1} temporada. Viu {3} vezes.|If they ask where to start {2}, you'll say: {0}, {1} season. You saw it {3} times.|Si te preguntan por dónde empezar {2}, dirás: {0}, {1} temporada. Lo viste {3} veces.
+# repetiuTop
+Esses aqui ganharam bis. {0} foi quem mais voltou: {1} vezes.|These got an encore. {0} came back the most: {1} times.|Estos tuvieron bis. {0} fue el que más volvió: {1} veces.
+Me diz se enjoou de {0}. Você viu {1} vezes.|Tell me if you're sick of {0}. You watched it {1} times.|Dime si te cansaste de {0}. Lo viste {1} veces.
+Tocaram no repeat. No topo, {0}, com {1} vezes.|They were on repeat. At the top, {0}, with {1} times.|Sonaron en bucle. Arriba, {0}, con {1} veces.
+Uma vez só não bastou. {0} que o diga: {1}x.|Once wasn't enough. Just ask {0}: {1}x.|Una vez no bastó. Que lo diga {0}: {1}x.
+Os reprisados do ano. Líder de audiência: {0}, {1} vezes.|This year's reruns. Top of the ratings: {0}, {1} times.|Las reposiciones del año. Líder de audiencia: {0}, {1} veces.
+Quem é vivo sempre reaparece. {0} apareceu {1} vezes.|Good things always come back. {0} came back {1} times.|Lo bueno siempre vuelve. {0} volvió {1} veces.
+Tanta coisa nova, e você aqui de novo. {0}: {1} vezes.|So much new stuff, and here you are again. {0}: {1} times.|Tantas novedades, y tú aquí otra vez. {0}: {1} veces.
+Se já é bom, para que mudar? {0}, {1} vezes.|If it's good, why change? {0}, {1} times.|Si es bueno, ¿para qué cambiar? {0}, {1} veces.
+A lista dos queridinhos. {0} abre com {1} vezes.|The list of darlings. {0} opens with {1} times.|La lista de los consentidos. {0} abre con {1} veces.
+Aperte o play outra vez. {0} já está em {1}x.|Press play again. {0} is already at {1}x.|Dale al play otra vez. {0} ya va por {1}x.
+Você sabia o final de todos. Reviu mesmo assim, {0} principalmente: {1}x.|You knew how they all end. You rewatched them anyway, {0} most of all: {1}x.|Sabías el final de todos. Los viste igual, sobre todo {0}: {1}x.
+Campeonato de replay. {0} venceu com {1}x.|Replay championship. {0} won with {1}x.|Campeonato de repeticiones. {0} ganó con {1}x.
+Esses nunca saem de cartaz. {0} teve {1} sessões.|These never leave the theater. {0} had {1} screenings.|Estos nunca salen de cartelera. {0} tuvo {1} funciones.
+Conforto tem nome. O primeiro é {0}, {1} vezes.|Comfort has a name. The first is {0}, {1} times.|El consuelo tiene nombre. El primero es {0}, {1} veces.
+Do tipo que se vê com os lábios mexendo junto. {0}: {1} vezes.|The kind you watch while mouthing the lines. {0}: {1} times.|De los que se ven moviendo los labios. {0}: {1} veces.
+A saudade bateu e você atendeu. {0}, {1} vezes.|Nostalgia knocked and you answered. {0}, {1} times.|La nostalgia llamó y tú abriste. {0}, {1} veces.
+Repetir também é escolher. {0} foi escolha {1} vezes.|Repeating is also choosing. {0} was chosen {1} times.|Repetir también es elegir. {0} fue elegido {1} veces.
+O mesmo de sempre, por favor: {0}, {1} vezes.|The usual, please: {0}, {1} times.|Lo de siempre, por favor: {0}, {1} veces.
+Não é falta de opção, é amor. {0}: {1}x.|It's not a lack of options, it's love. {0}: {1}x.|No es falta de opciones, es amor. {0}: {1}x.
+Vai ter próxima? {0} já teve {1}x.|Will there be a next one? {0} already had {1}x.|¿Habrá una próxima? {0} ya lleva {1}x.
+# primeira
+O primeiro play do ano foi em {0}, dia {1}.|The first play of the year was {0}, on {1}.|El primer play del año fue {0}, el {1}.
+Tudo começou com {0}.|It all started with {0}.|Todo empezó con {0}.
+Dia {1}, controle na mão: {0} abriu os trabalhos.|{1}, remote in hand: {0} got things going.|{1}, mando en mano: {0} abrió la temporada.
+{0} cortou a faixa de inauguração do seu ano.|{0} cut the ribbon on your year.|{0} cortó la cinta de tu año.
+Primeira página do diário: {0}, em {1}.|First page of the diary: {0}, {1}.|Primera página del diario: {0}, {1}.
+Enquanto o ano acordava, você via {0}.|While the year was waking up, you were watching {0}.|Mientras el año se despertaba, tú veías {0}.
+A resolução de ano novo era ver {0}. Cumprida em {1}.|The New Year's resolution was watching {0}. Done on {1}.|El propósito de año nuevo era ver {0}. Cumplido el {1}.
+{0} foi o pontapé inicial.|{0} was the kickoff.|{0} fue el saque inicial.
+Lembra disso? {0} estreou o seu ano em {1}.|Remember this? {0} opened your year on {1}.|¿Te acuerdas? {0} estrenó tu año el {1}.
+Quem chegou primeiro foi {0}.|{0} got here first.|{0} llegó primero.
+Capítulo 1: {0}.|Chapter 1: {0}.|Capítulo 1: {0}.
+Antes de todos os outros, teve {0}, em {1}.|Before all the others, there was {0}, on {1}.|Antes que todos los demás, estuvo {0}, el {1}.
+O ano mal tinha começado, e {0} já estava na tela.|The year had barely started, and {0} was already on.|El año apenas empezaba, y {0} ya estaba en pantalla.
+{0} acendeu a tela pela primeira vez no ano.|{0} lit up the screen for the first time this year.|{0} encendió la pantalla por primera vez en el año.
+Se o ano fosse um filme, a cena de abertura seria {0}.|If the year were a movie, the opening scene would be {0}.|Si el año fuera una película, la primera escena sería {0}.
+{1}: fica marcado como o dia de {0}.|{1}: officially the day of {0}.|{1}: queda marcado como el día de {0}.
+Estreia de gala: {0}, em {1}.|Gala premiere: {0}, {1}.|Estreno de gala: {0}, {1}.
+A fila começou com {0}. E que fila.|The line started with {0}. And what a line.|La fila empezó con {0}. Y qué fila.
+O primeiro a gente nunca esquece: {0}.|You never forget the first one: {0}.|El primero nunca se olvida: {0}.
+Marco zero do seu ano: {0}.|Ground zero of your year: {0}.|El punto de partida de tu año: {0}.

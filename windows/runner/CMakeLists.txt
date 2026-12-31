@@ -30,6 +30,12 @@ target_compile_options(player_bridge PRIVATE /EHsc)
 target_compile_definitions(player_bridge PRIVATE "NOMINMAX")
 target_link_libraries(player_bridge PRIVATE "windowsapp.lib" "shell32.lib" "ole32.lib" "gdi32.lib" "windowscodecs.lib")
 
+# Tradutor de legendas; o app o carrega pelo nome.
+add_library(netme_translator SHARED "${CMAKE_SOURCE_DIR}/../native/translator/translator.cpp")
+target_compile_features(netme_translator PRIVATE cxx_std_17)
+target_compile_options(netme_translator PRIVATE /EHsc /fp:fast /utf-8 "$<$<NOT:$<CONFIG:Debug>>:/O2>")
+add_dependencies(${BINARY_NAME} netme_translator)
+
 # Apply the standard set of build settings. This can be removed for applications
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})

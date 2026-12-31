@@ -33,6 +33,7 @@ import 'package:provider/provider.dart';
 
 import 'gestos.dart';
 import 'som.dart';
+import 'traduzir.dart';
 
 const root = '/storage/emulated/0/Movies/NetMeTeste';
 
@@ -225,6 +226,8 @@ void main() {
         await until(() => subtitle().startsWith(start), 'legenda $lang');
       }
       await shot('04-japones');
+      await translate(tester, state(), wait, until, tester.tap);
+      await shot('04-traduzida');
       await s.chooseSubtitle(subs.firstWhere((t) => t.isImage));
       await wait(1500);
       await shot('05-imagem');
@@ -532,8 +535,8 @@ void main() {
       // ---- Barra e tempo restante ----
       await s.player.pause();
       await controls();
-      final bar = tester.getRect(find.byType(GlowBar));
-      await tester.tapAt(Offset(bar.left + 30 + (bar.width - 30) * .5, bar.center.dy));
+      final bar = tester.getRect(find.byType(GlowBar)), zero = BarPainter.start(s.prefs.bar);
+      await tester.tapAt(Offset(bar.left + zero + (bar.width - zero) * .5, bar.center.dy));
       await settle(900);
       final half = s.player.state.duration.inMilliseconds / 2;
       expect(s.player.state.position.inMilliseconds, closeTo(half, 700));
@@ -567,8 +570,33 @@ void main() {
       await s.chooseSubtitle(null);
 
       // ---- 3 pontinhos ----
+      await controls();
+      expect(tester.getCenter(find.byTooltip('Girar a tela')).dx,
+          greaterThan(tester.getCenter(find.byTooltip('Velocidade')).dx));
+      await tapTip('Girar a tela');
+      await settle(1500);
+      expect(tester.getSize(find.byType(PlayerPage)).aspectRatio, lessThan(1));
+      await controls();
+      await shot('36-em-pe');
+      expect(tester.takeException(), isNull, reason: 'os botões cabem em pé');
+      await tapTip('Mais opções');
+      await tester.tap(find.text('Efeito da barra'));
+      await settle();
+      expect(find.bySemanticsLabel('Rosa').hitTestable(), findsOneWidget);
+      await shot('36-cores-em-pe');
+      await tester.tapAt(const Offset(200, 720));
+      await settle();
+      await tapTip('Girar a tela');
+      await settle(1500);
       await tapTip('Mais opções');
       await shot('36-menu');
+      expect(find.textContaining(RegExp(r'^\d+x\d+p$')), findsOneWidget);
+      await tester.tap(find.text('Efeito da barra'));
+      await settle();
+      expect(find.bySemanticsLabel('Rosa').hitTestable(), findsOneWidget);
+      await shot('36-cores');
+      await tester.tap(find.byTooltip('Voltar').last);
+      await settle();
       await tester.tap(find.text('Legenda'));
       await settle();
       expect(find.textContaining('A legenda vai aparecer assim'), findsNothing);
@@ -627,7 +655,8 @@ void main() {
       await shot('46-em-pe-velocidade');
       await tester.tapAt(const Offset(150, 200));
       await settle();
-      await tapTip('Áudio e legenda');
+      await tapTip('Legenda');
+      expect(find.text('Áudio'), findsNothing, reason: 'um áudio só');
       await shot('47-em-pe-trilhas');
       await tester.tapAt(const Offset(30, 640));
       await settle();

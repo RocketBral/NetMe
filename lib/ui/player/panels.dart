@@ -14,11 +14,15 @@ import 'subtitle_style.dart';
 
 /// Título e conteúdo de um painel. Ocupa só a altura de que precisa.
 class PanelFrame extends StatelessWidget {
-  const PanelFrame(this.title, this.children, {super.key, required this.onClose, this.onBack});
+  const PanelFrame(this.title, this.children,
+      {super.key, required this.onClose, this.onBack, this.aside});
   final String title;
   final List<Widget> children;
   final VoidCallback onClose;
   final VoidCallback? onBack;
+
+  /// Fica sempre à vista, sem rolar com o resto: ao lado se couber, senão embaixo.
+  final Widget? aside;
 
   @override
   Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
@@ -37,11 +41,22 @@ class PanelFrame extends StatelessWidget {
             IconButton(tooltip: tr('Fechar'), icon: const Icon(Icons.close), onPressed: onClose),
           ]),
         ),
-        Flexible(
-            child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.only(bottom: 12),
-                children: children)),
+        Flexible(child: LayoutBuilder(builder: (context, box) {
+          final list = ListView(
+              shrinkWrap: true, padding: const EdgeInsets.only(bottom: 12), children: children);
+          final extra = aside;
+          if (extra == null) return list;
+          return box.maxWidth >= 500
+              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: list),
+                  SizedBox(width: 248, child: SingleChildScrollView(child: extra)),
+                ])
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(child: list),
+                  const Divider(height: 1),
+                  extra,
+                ]);
+        })),
       ]);
 }
 
@@ -239,24 +254,35 @@ class Nudger extends StatelessWidget {
   }
 }
 
-/// Áudio e legenda lado a lado, cada um com a sua rolagem.
+/// As legendas e, se houver mais de um áudio para escolher, os áudios ao lado.
 class TracksPanel extends StatelessWidget {
   const TracksPanel(this.tracks,
       {super.key,
       required this.onAudio,
       required this.onSubtitle,
       required this.onBrowse,
-      required this.onClose});
+      required this.onClose,
+      this.translated = false,
+      this.onTranslate});
   final List<MediaTrack> tracks;
   final ValueChanged<MediaTrack?> onAudio;
   final ValueChanged<MediaTrack?> onSubtitle;
   final VoidCallback onBrowse;
   final VoidCallback onClose;
 
+  /// Se a legenda ligada está traduzida, e o que o botão ao lado dela faz.
+  /// Sem [onTranslate], o botão não aparece.
+  final bool translated;
+  final ValueChanged<bool>? onTranslate;
+
+  static bool hasChoice(List<MediaTrack> tracks) =>
+      tracks.where((t) => t.type == 'audio').length > 1;
+
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    Widget row(bool on, String title, String? detail, VoidCallback tap, [IconData? icon]) =>
+    Widget row(bool on, String title, String? detail, VoidCallback tap,
+            {IconData? icon, Widget? action}) =>
         ListTile(
           dense: true,
           selected: on,
@@ -268,10 +294,35 @@ class TracksPanel extends StatelessWidget {
               size: 22, color: on ? linkColor(Brightness.dark) : null),
           title: Text(title, style: const TextStyle(fontSize: 15)),
           subtitle: detail == null ? null : Text(detail),
+          trailing: action,
           onTap: tap,
         );
+    // Em pé, com duas colunas, só cabe o ícone.
+    Widget translate(bool roomy) {
+      final tip = translated
+          ? tr('Mostrar a legenda original')
+          : tr('Traduzir do inglês para o português');
+      void tap() => onTranslate!(!translated);
+      const icon = Icon(Icons.translate, size: 18);
+      if (!roomy) {
+        return translated
+            ? IconButton.filled(tooltip: tip, onPressed: tap, icon: icon)
+            : IconButton.outlined(tooltip: tip, onPressed: tap, icon: icon);
+      }
+      final label = Text(translated ? tr('Traduzida') : tr('Traduzir'));
+      const style = ButtonStyle(
+          padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+          visualDensity: VisualDensity.compact);
+      return Tooltip(
+        message: tip,
+        child: translated
+            ? FilledButton.icon(onPressed: tap, style: style, icon: icon, label: label)
+            : OutlinedButton.icon(onPressed: tap, style: style, icon: icon, label: label),
+      );
+    }
+
     List<MediaTrack> of(String type) => [for (final t in tracks) if (t.type == type) t];
-    final audio = of('audio'), subs = of('sub');
+    final audio = of('audio'), subs = of('sub'), choose = hasChoice(tracks);
     Widget column(List<Widget> rows) => Expanded(
         child: ListView(
             shrinkWrap: true, padding: const EdgeInsets.only(bottom: 12), children: rows));
@@ -283,8 +334,7 @@ class TracksPanel extends StatelessWidget {
         child: Stack(alignment: Alignment.centerRight, children: [
           Row(children: [
             const SizedBox(width: 14),
-            title(tr('Áudio')),
-            const SizedBox(width: 14),
+            if (choose) ...[title(tr('Áudio')), const SizedBox(width: 14)],
             title(tr('Legenda')),
           ]),
           IconButton(tooltip: tr('Fechar'), icon: const Icon(Icons.close), onPressed: onClose),
@@ -292,15 +342,17 @@ class TracksPanel extends StatelessWidget {
       ),
       Flexible(
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (choose)
+            column([for (final t in audio) row(t.selected, t.label, t.detail, () => onAudio(t))]),
           column([
-            for (final t in audio) row(t.selected, t.label, t.detail, () => onAudio(t)),
-            if (audio.isEmpty)
-              Padding(padding: EdgeInsets.all(14), child: Text(tr('Este vídeo não tem áudio.'))),
-          ]),
-          column([
-            row(false, tr('Escolher um arquivo'), null, onBrowse, Icons.folder_open),
+            row(false, tr('Escolher um arquivo'), null, onBrowse, icon: Icons.folder_open),
             row(!subs.any((t) => t.selected), tr('Sem legenda'), null, () => onSubtitle(null)),
-            for (final t in subs) row(t.selected, t.label, t.detail, () => onSubtitle(t)),
+            for (final t in subs)
+              LayoutBuilder(
+                  builder: (_, box) => row(t.selected, t.label, t.detail, () => onSubtitle(t),
+                      action: t.selected && t.maybeEnglish && onTranslate != null
+                          ? translate(box.maxWidth >= 290)
+                          : null)),
           ]),
         ]),
       ),
@@ -520,13 +572,29 @@ class BarPanel extends StatelessWidget {
               trailing: SizedBox(
                   width: 120, height: 36, child: GlowBar(e, prefs.barColor, .75)),
               onTap: () => onChanged(prefs.copyWith(bar: e))),
-        if (prefs.bar != BarEffect.arcoIris) ...[
-          _Heading(tr('Cor')),
+      ]);
+}
+
+/// As cores do efeito escolhido.
+class BarColorPanel extends StatelessWidget {
+  const BarColorPanel(this.prefs, this.onChanged, {super.key});
+  final PlayerPrefs prefs;
+  final ValueChanged<PlayerPrefs> onChanged;
+  @override
+  Widget build(BuildContext context) =>
+      Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: Text(tr('Cor'), style: Theme.of(context).textTheme.titleSmall)),
+        if (prefs.bar == BarEffect.arcoIris)
           Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: Text(tr('O Arco-íris já usa todas as cores.')))
+        else
+          Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
               child: ColorPicks(PlayerPrefs.barColors, prefs.barColor,
                   (v) => onChanged(prefs.copyWith(barColor: v)))),
-        ],
       ]);
 }
 

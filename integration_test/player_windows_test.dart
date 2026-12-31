@@ -27,6 +27,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'gestos.dart';
 import 'som.dart';
+import 'traduzir.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -99,7 +100,7 @@ void main() {
     expect(seconds, greaterThan(5));
     expect(image, isNotNull);
 
-    // NETME_PART roda só um trecho: continuar, som, formatos, avulsas ou controles.
+    // NETME_PART roda só um trecho: continuar, som, formatos, avulsas, traduzir ou controles.
     final part = Platform.environment['NETME_PART'];
     // ---- Continuar: segurar abre as opções ----
     if (part == null || part == 'continuar') {
@@ -200,6 +201,17 @@ void main() {
 
     if (part == 'avulsas') return;
 
+    // ---- Tradução ----
+    if (part == null || part == 'traduzir') {
+      await open(named('Goblin S01E01.mkv'));
+      await translate(tester, state(), wait, until, tap);
+      await shot('traduzida');
+      await key(LogicalKeyboardKey.escape);
+      if (find.byType(PlayerPage).evaluate().isNotEmpty) await key(LogicalKeyboardKey.escape);
+      await until(() => find.byType(PlayerPage).evaluate().isEmpty, 'Esc fecha');
+    }
+    if (part == 'traduzir') return;
+
     // ---- Legendas antigas ----
     await open(named('Goblin S01E02.mov'));
     final subs = state().tracks.where((t) => t.type == 'sub').toList();
@@ -279,6 +291,8 @@ void main() {
     await tap(find.byTooltip('Mais opções'));
     await wait(300);
     await shot('menu');
+    expect(find.textContaining(RegExp(r'^\d+x\d+p$')), findsOneWidget);
+    expect(find.text('Girar a tela'), findsNothing);
     await tap(find.text('Efeito da barra'));
     await wait(300);
     await tap(find.text('Onda'));

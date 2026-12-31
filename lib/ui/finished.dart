@@ -9,6 +9,7 @@ import '../core/videos.dart';
 import 'back_steps.dart';
 import 'common.dart';
 import 'home.dart';
+import 'segments.dart';
 
 /// Como o app soube que você viu.
 enum Origin {
@@ -104,28 +105,24 @@ class _FinishedViewState extends State<FinishedView> with BackStep {
 
     return CustomScrollView(slivers: [
       SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: SearchBar(
-                controller: _text,
-                hintText: tr('Buscar nos concluídos'),
-                leading: const Padding(
-                    padding: EdgeInsets.only(left: 8, right: 4), child: Icon(Icons.search)),
-                elevation: const WidgetStatePropertyAll(0),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
+          child: CategoryBar(all, category, (c) => setState(() => _category = c))),
+      SliverToBoxAdapter(
+        child: Middle(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          child: SearchBar(
+            controller: _text,
+            hintText: tr('Buscar nos concluídos'),
+            leading: const Padding(
+                padding: EdgeInsets.only(left: 8, right: 4), child: Icon(Icons.search)),
+            elevation: const WidgetStatePropertyAll(0),
+            onChanged: (_) => setState(() {}),
           ),
         ),
       ),
       SliverToBoxAdapter(
-          child: CategoryBar(all, category, (c) => setState(() => _category = c))),
-      SliverToBoxAdapter(
-        child: SingleChildScrollView(
+        child: Align(
+          heightFactor: 1,
+          child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
           child: Row(children: [
@@ -150,6 +147,7 @@ class _FinishedViewState extends State<FinishedView> with BackStep {
               TextButton.icon(
                   icon: const Icon(Icons.close), label: Text(tr('Limpar')), onPressed: _clear),
           ]),
+          ),
         ),
       ),
       SliverPadding(
@@ -159,6 +157,7 @@ class _FinishedViewState extends State<FinishedView> with BackStep {
               items.length == 1
                   ? tr('1 título concluído')
                   : tr('{0} títulos concluídos', [items.length]),
+              textAlign: TextAlign.center,
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ),
       ),

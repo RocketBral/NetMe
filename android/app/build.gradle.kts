@@ -29,7 +29,11 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        externalNativeBuild.cmake.arguments += "-DANDROID_STL=c++_static"
     }
+
+    // Tradutor de legendas.
+    externalNativeBuild.cmake.path = file("../../native/translator/CMakeLists.txt")
 
     // O motor de vídeo vem para todos os processadores; leva só os da compilação.
     val abis = mapOf("android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x64" to "x86_64")

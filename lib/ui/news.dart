@@ -24,7 +24,7 @@ class _NewsPageState extends State<NewsPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
+            constraints: const BoxConstraints(maxWidth: barWidth),
             child: Segments([
               Segment(false, tr('Dos seus títulos')),
               Segment(true, tr('Catálogo geral')),
@@ -104,18 +104,12 @@ class _GeneralState extends State<_General> {
 
   void _load({bool force = false}) {
     final lib = context.read<Library>();
-    if (lib.catalogKey.isEmpty) return;
     _future = lib.catalog(_type, _services, force: force);
   }
 
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
-    if (lib.catalogKey.isEmpty) {
-      return EmptyState(Icons.vpn_key_outlined, tr('Falta a chave do catálogo'),
-          tr('Para ver tudo que entra e sai dos streamings no Brasil, cadastre em Ajustes uma chave gratuita do Streaming Availability.'));
-    }
-    if (_future == null) _load();
     return ListView(padding: const EdgeInsets.all(16), children: [
       Row(children: [
         Expanded(

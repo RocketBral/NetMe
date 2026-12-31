@@ -479,6 +479,9 @@ void main() {
   });
 
   test('guarda os ajustes do reprodutor', () async {
+    // No primeiro uso, a barra é a simples, que também é a primeira da lista.
+    expect((PlayerPrefs.load(lib.store).bar, BarEffect.values.first),
+        (BarEffect.simples, BarEffect.simples));
     await const PlayerPrefs(size: 1.5, color: 0xFFFFEB3B, decoder: Decoder.sw, fit: VideoFit.esticar, repeat: Repeat.este, hold: 1.5)
         .save(lib.store);
     final x = PlayerPrefs.load(lib.store);

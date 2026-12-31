@@ -18,14 +18,17 @@ enum HomeTab {
   final IconData icon;
   final IconData selectedIcon;
 
-  static List<HomeTab> get shown => [
+  /// Novidades depende da chave do Streaming Availability.
+  static List<HomeTab> shown(Library lib) => [
         for (final t in values)
-          if (t != videos || Videos.supported) t,
+          if ((t != videos || Videos.supported) &&
+              (t != novidades || lib.catalogKey.isNotEmpty))
+            t,
       ];
 
   /// A escolhida pelo perfil em uso.
   static HomeTab of(Library lib) {
     final t = values.asNameMap()[lib.store.local('startTab:${lib.profile.id}')];
-    return t != null && shown.contains(t) ? t : inicio;
+    return t != null && shown(lib).contains(t) ? t : inicio;
   }
 }

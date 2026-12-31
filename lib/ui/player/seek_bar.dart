@@ -250,8 +250,10 @@ class BarPainter extends CustomPainter {
       }
     }
 
+    // No pulso, a parte já vista tem a sua própria linha.
     canvas.drawRRect(
-        bar(from, size.width, effect == BarEffect.onda ? 5 : 3), Paint()..color = Colors.white30);
+        bar(effect == BarEffect.pulso ? to : from, size.width, effect == BarEffect.onda ? 5 : 3),
+        Paint()..color = Colors.white30);
     final on = to - from > .5;
     final t = cycle * 2 * pi;
     switch (effect) {
@@ -271,6 +273,11 @@ class BarPainter extends CustomPainter {
         _paintSpectrum(canvas, size, y, to);
       case BarEffect.pulso:
         if (on) _paintPulse(canvas, size, y, to);
+        // A ponta, sempre acesa com a mesma luz do pulso.
+        final tip = Offset(to, y);
+        canvas.drawCircle(tip, 5, _blur(.9, 4));
+        canvas.drawCircle(tip, 3.2, Paint()..color = color);
+        canvas.drawCircle(tip, 2, Paint()..color = Colors.white);
       case BarEffect.sonar:
         if (on) glow(8, 5, .7);
         if (on) canvas.drawRRect(bar(from, to, 3.5), Paint()..color = color);
@@ -282,7 +289,8 @@ class BarPainter extends CustomPainter {
         glow(10, 5, .6);
         flow(
             LinearGradient(
-              colors: [color, Color.lerp(color, Colors.white, .85)!, color],
+              // No branco, a faixa que corre é mais escura, senão não aparece.
+              colors: [color, _pale ? _shade : Color.lerp(color, Colors.white, .85)!, color],
               stops: const [.35, .5, .65],
               tileMode: TileMode.repeated,
             ),
@@ -342,8 +350,11 @@ class BarPainter extends CustomPainter {
   }
 
   /// O miolo da peça na ponta: escuro quando a cor se confunde com a borda branca.
-  Color get _core =>
-      HSVColor.fromColor(color).saturation < .2 ? const Color(0xFF26292E) : color;
+  Color get _core => _pale ? const Color(0xFF26292E) : color;
+
+  /// Branco ou quase: um realce branco não apareceria.
+  bool get _pale => HSVColor.fromColor(color).saturation < .2;
+  Color get _shade => Color.lerp(color, const Color(0xFF3A4048), .7)!;
 
   Paint _blur(double alpha, double blur) => Paint()
     ..color = color.withValues(alpha: alpha)
@@ -424,16 +435,6 @@ class BarPainter extends CustomPainter {
     canvas.drawRRect(pill(to, last - 3, h - 3), Paint()..color = _core);
   }
 
-  /// Quando sai cada batida, a cada 1 a 3 segundos, e o tamanho dela.
-  static final List<(double, double)> _beats = () {
-    final random = Random(11);
-    final all = <(double, double)>[];
-    for (var at = 0.0; at < loop - 1; at += 1 + 2 * random.nextDouble()) {
-      all.add((at, const [.4, .6, .8, 1.0][random.nextInt(4)]));
-    }
-    return all;
-  }();
-
   /// O desenho de uma batida no monitor: [u] vai de -1 a 1.
   static double _heart(double u) {
     double bump(double at, double wide) => exp(-pow((u - at) / wide, 2).toDouble());
@@ -444,44 +445,121 @@ class BarPainter extends CustomPainter {
         .27 * bump(.55, .14);
   }
 
+  /// Um trecho de luz que corre pela linha apagada, um por vez, e desenha batidas
+  /// onde houver espaço. A linha se abre em volta dele, para o desenho ficar solto.
   void _paintPulse(Canvas canvas, Size size, double y, double to) {
-    final half = min(32.0, to * .24), speed = 140 + to * .25;
-    final tall = size.height / 2 - 5;
-    final line = Path()..moveTo(0, y), hot = Path();
-    // As mais antigas estão mais à frente: desenha da esquerda para a direita.
-    final live = [
-      for (final (at, size) in _beats)
-        if (((time.value - at) % loop) * speed - half case final x when x < to + half) (x, size),
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
-    final heads = <(Offset, double)>[];
-    for (final (x, size) in live) {
-      var drawing = false;
-      for (var d = -half; d <= half; d += .6) {
-        final at = x + d;
-        if (at <= 0 || at >= to) continue;
-        // Nasce e termina na linha.
-        final fade = min(1.0, min(at / 14, (to - at) / 10));
-        final p = Offset(at, y - tall * size * fade * _heart(d / half));
-        line.lineTo(p.dx, p.dy);
-        drawing ? hot.lineTo(p.dx, p.dy) : hot.moveTo(p.dx, p.dy);
-        drawing = true;
-      }
-      if (x > 0 && x < to) heads.add((Offset(x, y), size * min(1, (to - x) / 24)));
-    }
-    line.lineTo(to, y);
-    Paint stroke(Paint p, double w) => p
+    final every = size.width < 700 ? 3.0 : 4.0;
+    final long = (to * .45).clamp(36.0, 230.0), half = min(26.0, long * .24);
+    final turn = time.value / every, go = min(1.0, turn % 1 / .92);
+    final head = go * (to + long), tail = head - long;
+    Paint stroke(Paint p, double w, [StrokeCap cap = StrokeCap.round]) => p
       ..style = PaintingStyle.stroke
       ..strokeWidth = w
       ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round;
-    for (final (at, size) in heads) {
-      canvas.drawOval(
-          Rect.fromCenter(center: at, width: half * 1.5, height: tall * 1.3 * size),
-          _blur(.45 * size, 9));
+      ..strokeCap = cap;
+
+    // Uma luz que muda aos poucos são camadas da mesma cor, cada uma mais curta que a
+    // outra. Um degradê novo a cada quadro fechou o emulador do Android.
+    double layer(int k, int all, double full) {
+      final before = full * (k - 1) / all;
+      return (full * k / all - before) / (1 - before);
     }
-    canvas.drawPath(line, stroke(_blur(.9, 4), 6));
-    canvas.drawPath(line, stroke(Paint()..color = color, 3));
-    canvas.drawPath(hot, stroke(Paint()..color = Colors.white, 1.5));
+
+    // A linha apagada, com um respiro na frente e atrás do pulso.
+    const soft = 5.0, fades = 5;
+    // Sem cor, precisa de mais luz para não se confundir com o resto da barra.
+    final faint = _pale ? .65 : .42;
+    void dim(double a, double b) {
+      if (b - a < .3) return;
+      for (var k = 1; k <= fades; k++) {
+        final cut = soft * k / fades;
+        final from = a <= 0 ? 0.0 : a + cut, end = b >= to ? to : b - cut;
+        if (end - from < .3) break;
+        canvas.drawLine(
+            Offset(from, y),
+            Offset(end, y),
+            stroke(Paint()..color = color.withValues(alpha: layer(k, fades, faint)), 3,
+                StrokeCap.butt));
+      }
+    }
+
+    if (go >= 1) return dim(0, to);
+    dim(0, tail + long * .066);
+    dim(max(.01, head - long * .027 + 3.5), to);
+
+    // Força da luz em cada ponto: nasce suave na frente, cresce e se apaga atrás.
+    double lit(double x) {
+      final u = (head - x) / long;
+      if (u <= 0 || u >= 1) return 0;
+      final rise = min(1.0, u / .3), fall = u < .3 ? 1.0 : pow(1 - (u - .3) / .7, 1.6).toDouble();
+      return rise * rise * (3 - 2 * rise) * fall;
+    }
+
+    // Quantas couberem com folga, em lugares e tamanhos que mudam a cada passagem.
+    final room = half + 5, count = to < room * 2 ? 0 : max(1, to ~/ (room * 2.7));
+    final random = Random(turn.floor());
+    final beats = [
+      for (var i = 0; i < count; i++)
+        (
+          to / count * (i + .5) + (to / count / 2 - room) * (random.nextDouble() * 1.6 - .8),
+          .55 + .45 * random.nextDouble(),
+        ),
+    ];
+    final tall = size.height / 2 - 5;
+    // O caminho inteiro do pulso, com a força da luz em cada ponto.
+    final way = <(Offset, double)>[];
+    for (var x = tail; x <= head;) {
+      var up = 0.0, near = false;
+      for (final (at, size) in beats) {
+        final d = (x - at).abs();
+        if (d < half) up = tall * size * _heart((x - at) / half);
+        near = near || d < half + 4;
+      }
+      if (x >= 0 && x <= to) way.add((Offset(x, y - up), lit(x)));
+      x += near ? .7 : 2;
+    }
+    // Só o trecho em que a luz passa de certa força.
+    void beam(int all, void Function(Path path, int k) draw) {
+      var first = 0, last = way.length - 1;
+      for (var k = 1; k <= all; k++) {
+        final least = (k - .5) / all;
+        while (first <= last && way[first].$2 < least) {
+          first++;
+        }
+        while (last >= first && way[last].$2 < least) {
+          last--;
+        }
+        if (last <= first) return;
+        draw(Path()..addPolygon([for (var i = first; i <= last; i++) way[i].$1], false), k);
+      }
+    }
+
+    beam(4, (path, k) {
+      final paint = _blur(layer(k, 4, .9), 4), box = path.getBounds();
+      // O Android não desfoca um traço perfeitamente reto: ali vai uma barra.
+      box.height < 1
+          ? canvas.drawRRect(
+              RRect.fromLTRBR(box.left, y - 3, box.right, y + 3, const Radius.circular(3)), paint)
+          : canvas.drawPath(path, stroke(paint, 6));
+    });
+    beam(22, (path, k) {
+      canvas.drawPath(path,
+          stroke(Paint()..color = color.withValues(alpha: layer(k, 22, .97)), 3, StrokeCap.butt));
+    });
+    beam(22, (path, k) {
+      canvas.drawPath(
+          path,
+          stroke(Paint()..color = Colors.white.withValues(alpha: layer(k, 22, .97)), 1.5,
+              StrokeCap.butt));
+    });
+    // O brilho de cada batida acende e se apaga com ela.
+    for (final (at, size) in beats) {
+      final force = lit(at) * size;
+      if (force < .02) continue;
+      canvas.drawOval(
+          Rect.fromCenter(center: Offset(at, y), width: half * 1.6, height: tall * 1.3 * size),
+          _blur(.4 * force, 9));
+    }
   }
 
   void _paintSonar(Canvas canvas, Size size, double y, double to) {
@@ -574,17 +652,17 @@ class BarPainter extends CustomPainter {
     // Entra crescendo e se espreme na ponta.
     final force = min(1.0, go * 5) * (t < travel ? 1 : pow(1 - hit, 2));
 
+    double thick(double at, [double extra = 0]) {
+      final d = (at - x) / (at < x ? half : half * .55);
+      return 2.5 + extra + (tall + extra) * force * exp(-d * d * 3);
+    }
+
     Path body(double extra) {
       final up = <Offset>[], down = <Offset>[];
-      double thick(double at) {
-        final d = (at - x) / (at < x ? half : half * .55);
-        return 2.5 + extra + (tall + extra) * force * exp(-d * d * 3);
-      }
-
       for (var at = 0.0;; at = min(at + (at < 4 || at > to - 6 ? .5 : 2), to)) {
         // Pontas redondas.
         final edge = 1 - min(1.0, min(at, to - at) / 3);
-        final h = thick(at) * sqrt(1 - edge * edge * .9);
+        final h = thick(at, extra) * sqrt(1 - edge * edge * .9);
         up.add(Offset(at, y - h));
         down.add(Offset(at, y + h));
         if (at >= to) break;
@@ -594,15 +672,31 @@ class BarPainter extends CustomPainter {
 
     canvas.drawPath(body(1.5), _blur(.85, 6));
     canvas.drawPath(body(0), Paint()..color = color);
-    // O miolo branco vai junto com o volume.
-    final core = Rect.fromLTRB(max(0, x - half * 1.1), y - (1.2 + tall * .5 * force),
-        min(to, x + half * .5), y + (1.2 + tall * .5 * force));
-    if (force > .02 && core.width > 1) {
-      canvas.drawOval(
-          core,
-          Paint()
-            ..color = Colors.white.withValues(alpha: .9 * force)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2));
+    // Só o brilho de uma bolha, sem sombra, na curva do volume. No branco não apareceria.
+    if (force > .1 && !_pale) {
+      void shine(double a, double b, double level, double wide, Color tint, double blur) {
+        final up = <Offset>[], down = <Offset>[];
+        for (var i = 0; i <= 14; i++) {
+          final at = x + half * (a + (b - a) * i / 14);
+          if (at < 3 || at > to - 3) continue;
+          final mid = y - thick(at) * level, w = wide * force * sin(pi * i / 14);
+          up.add(Offset(at, mid - w));
+          down.add(Offset(at, mid + w));
+        }
+        if (up.length < 3) return;
+        canvas.drawPath(
+            Path()..addPolygon([...up, ...down.reversed], true),
+            Paint()
+              ..color = tint
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur));
+      }
+
+      shine(-.46, .1, .66, 1.1, Colors.white.withValues(alpha: .8 * force), .7);
+      final dot = Offset(x + half * .23, y - thick(x + half * .23) * .56);
+      if (dot.dx < to - 3) {
+        canvas.drawCircle(
+            dot, 1.15 * force, Paint()..color = Colors.white.withValues(alpha: .8 * force));
+      }
     }
     if (hit > 0) {
       final center = Offset(to, y), left = pow(1 - hit, 1.6).toDouble();

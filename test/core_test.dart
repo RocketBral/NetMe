@@ -20,6 +20,7 @@ import 'package:netme/core/sync.dart';
 import 'package:netme/core/tmdb.dart';
 import 'package:netme/core/tracker.dart';
 import 'package:netme/core/version.dart';
+import 'package:netme/ui/home_tab.dart';
 import 'package:netme/ui/profiles.dart';
 
 final offline = MockClient((_) async => http.Response('', 404));
@@ -58,6 +59,31 @@ void main() {
     return Library(await Store.open('${dir.path}/$id.db'),
         Covers(Directory('${dir.path}/$id-covers'), client: offline));
   }
+
+  test('a retrospectiva aparece de 15 de dezembro a 5 de janeiro', () {
+    expect([
+      for (final d in [
+        DateTime(2026, 12, 14, 23, 59),
+        DateTime(2026, 12, 15),
+        DateTime(2026, 12, 31, 23, 59),
+        DateTime(2027),
+        DateTime(2027, 1, 5, 23, 59),
+        DateTime(2027, 1, 6),
+      ])
+        recapYear(d),
+    ], [null, 2026, 2026, 2026, 2026, null]);
+  });
+
+  test('Novidades só existe com a chave do catálogo', () async {
+    final lib = await open();
+    await lib.store.setLocal('startTab:${lib.profile.id}', 'novidades');
+    expect(HomeTab.shown(lib), isNot(contains(HomeTab.novidades)));
+    expect(HomeTab.of(lib), HomeTab.inicio);
+    await lib.store.setLocal('catalogKey', 'x');
+    expect(HomeTab.shown(lib), contains(HomeTab.novidades));
+    expect(HomeTab.of(lib), HomeTab.novidades);
+    await lib.store.close();
+  });
 
   test('início mostra nota média e pior selo entre as temporadas', () async {
     final lib = await open();
